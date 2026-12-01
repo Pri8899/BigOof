@@ -199,6 +199,24 @@ function chunkLines(lines, maxLen = 1000, separator = '\n') {
   return chunks;
 }
 
+const DEFAULT_BOT_ACTIVITY = { name: 'Your O(n²) Get TLE 💀', type: 3 };
+const VALID_ACTIVITY_TYPES = new Set([0, 2, 3, 5]);
+
+/**
+ * Applies the stored global bot activity presence (or default BigOof O(n²) status).
+ */
+function applyBotPresence(client) {
+  const savedText = getConfig('bot_status_text', 'global');
+  const rawType = getConfig('bot_status_type', 'global');
+  const parsedType = (rawType !== null && rawType !== undefined && String(rawType).trim() !== '')
+    ? Number(rawType)
+    : DEFAULT_BOT_ACTIVITY.type;
+  const name = (savedText && savedText.trim()) ? savedText.trim() : DEFAULT_BOT_ACTIVITY.name;
+  const type = VALID_ACTIVITY_TYPES.has(parsedType) ? parsedType : DEFAULT_BOT_ACTIVITY.type;
+  client?.user?.setActivity(name, { type });
+  return { name, type };
+}
+
 module.exports = {
   CHANNEL_DEFS,
   getValidId,
@@ -207,5 +225,6 @@ module.exports = {
   resolveChannelChain,
   getGuildTargetChannels,
   replaceChannelBotMessage,
-  chunkLines
+  chunkLines,
+  applyBotPresence
 };

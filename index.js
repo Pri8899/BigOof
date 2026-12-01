@@ -5,6 +5,7 @@ const { Client, GatewayIntentBits, Collection } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const { checkpointWal, db } = require('./database/db');
+const { applyBotPresence } = require('./utils/envHelper');
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token || token.includes('your_')) {
@@ -66,8 +67,6 @@ client.once('ready', async () => {
   // Fetch application owner/team metadata so owner checks work even if OWNER_ID is omitted
   await client.application?.fetch().catch(() => {});
 
-  client.user.setActivity('CP Contests 🏆', { type: 3 });
-
   const { startAutoBackup, autoRestoreIfEmpty } = require('./tasks/autoBackup');
   const { startContestFetcher } = require('./tasks/contestFetcher');
   const { startRatingSync } = require('./tasks/ratingSync');
@@ -81,8 +80,10 @@ client.once('ready', async () => {
   const { initializeProblemCache } = require('./utils/codeforces');
   const { initVCRecovery } = require('./commands/vc');
 
-  // Recover SQLite snapshot FIRST on fresh container boots before any scheduler reads/writes DB
+  // Apply initial status immediately, then recover SQLite snapshot FIRST before any scheduler reads/writes DB
+  applyBotPresence(client);
   await autoRestoreIfEmpty(client).catch(err => console.error('[Startup] Auto-restore error:', err.message));
+  applyBotPresence(client);
 
   initializeProblemCache().catch(err => console.error('[Startup] Cache warm-up failed:', err.message));
   initVCRecovery(client).catch(err => console.error('[Startup] VC recovery failed:', err.message));

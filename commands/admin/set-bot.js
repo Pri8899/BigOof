@@ -1,15 +1,23 @@
 // commands/admin/set-bot.js — Configure bot avatar and username (Bot Owner only)
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, ActivityType } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
-const { isBotOwner } = require('../../utils/envHelper');
+const { setConfig } = require('../../database/db');
+const { isBotOwner, applyBotPresence } = require('../../utils/envHelper');
 const { successEmbed, errorEmbed } = require('../../utils/embeds');
+
+const ACTIVITY_LABELS = {
+  [ActivityType.Watching]: 'Watching',
+  [ActivityType.Playing]: 'Playing',
+  [ActivityType.Competing]: 'Competing in',
+  [ActivityType.Listening]: 'Listening to'
+};
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('set-bot')
-    .setDescription('Update bot profile avatar or username (Bot Owner only)')
+    .setDescription('Update bot profile avatar, username, or status (Bot Owner only)')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand(sub =>
       sub.setName('avatar')
@@ -34,6 +42,28 @@ module.exports = {
             .setRequired(true)
             .setMinLength(2)
             .setMaxLength(32)
+        )
+    )
+    .addSubcommand(sub =>
+      sub.setName('status')
+        .setDescription('Update the bot Discord activity status text (persisted across restarts)')
+        .addStringOption(opt =>
+          opt.setName('text')
+            .setDescription('Activity text (e.g. "Your O(n²) Get TLE 💀")')
+            .setRequired(true)
+            .setMinLength(2)
+            .setMaxLength(80)
+        )
+        .addIntegerOption(opt =>
+          opt.setName('type')
+            .setDescription('Activity prefix (default: Watching)')
+            .setRequired(false)
+            .addChoices(
+              { name: '👀 Watching', value: ActivityType.Watching },
+              { name: '🎮 Playing', value: ActivityType.Playing },
+              { name: '🏆 Competing in', value: ActivityType.Competing },
+              { name: '🎧 Listening to', value: ActivityType.Listening }
+            )
         )
     ),
 
@@ -111,6 +141,23 @@ module.exports = {
           embeds: [errorEmbed('Username Update Failed', `Discord returned an error: ${err.message}`)]
         });
       }
+    }
+
+    if (subcommand === 'status') {
+      const text = interaction.options.getString('text').trim();
+      const type = interaction.options.getInteger('type') ?? ActivityType.Watching;
+
+      setConfig('bot_status_text', text, 'global');
+      setConfig('bot_status_type', String(type), 'global');
+      applyBotPresence(interaction.client);
+
+      const prefix = ACTIVITY_LABELS[type] || 'Watching';
+      return interaction.editReply({
+        embeds: [successEmbed(
+          'Bot Status Updated! ✨',
+          `Live presence set to **${prefix}** \`${text}\`\n*(Saved globally and persists across restarts.)*`
+        )]
+      });
     }
   }
 };

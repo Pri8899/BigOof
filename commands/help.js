@@ -79,7 +79,7 @@ const CATEGORIES = {
       { name: '`/setup-roles`', value: 'Create and assign `CP`, CF Rank tiers, and Streak roles (`7d` to `2+ yr`).' },
       { name: '`/custom-contest <add|edit|delete|list>`', value: 'Schedule, edit, list, or delete custom server contests.' },
       { name: '`/force-unlink <member> [platform]`', value: 'Admin command to unlink or purge accounts for a member.' },
-      { name: '`/set-bot <avatar|username>`', value: 'Update bot avatar or username on Discord (Bot Owner only).' },
+      { name: '`/set-bot <avatar|username|status>`', value: 'Update bot avatar, username, or live Discord status (Bot Owner only).' },
       { name: '`/backupdb` / `/restoredb`', value: 'Manage SQLite database backups & restores (Bot Owner only).' }
     ]
   }

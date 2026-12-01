@@ -156,7 +156,7 @@ flowchart TD
 | `/setup-roles` | None | Manage Roles | Create and sync `CP`, CF Rank tiers, and Streak milestone roles (`7d` through `2+ yr`). |
 | `/custom-contest` | `add` / `edit` / `delete` / `list` | Manage Channels | Manage custom server contests on the radar & reminder schedule. |
 | `/force-unlink` | `member`, `platform` *(optional)* | Manage Server | Forcefully unlink or purge a member's accounts. |
-| `/set-bot` | `avatar` / `username` | Bot Owner | Update the bot avatar or username on Discord. |
+| `/set-bot` | `avatar` / `username` / `status` | Bot Owner | Update the bot avatar, username, or live Discord activity status. |
 | `/backupdb` | None | Bot Owner | Upload a WAL-consistent `bigoof-backup-*.db` snapshot immediately. |
 | `/restoredb` | `source` (`latest`/`upload`), `database` | Bot Owner | Validate & restore the SQLite DB live from backup or attachment. |
 
@@ -173,7 +173,7 @@ flowchart TD
 1. **Create the App & Copy `CLIENT_ID`:**
    - Go to [discord.com/developers/applications](https://discord.com/developers/applications) and click **New Application**.
    - Under **General Information**, copy the **Application ID** (this is your `CLIENT_ID`).
-   - *(Optional)* Upload `assets/bot-avatar.png` as the App Icon, add a **Description** (up to 400 chars — supports `[Add Bot](invite_url)` masked links), and add up to 5 **Tags**.
+   - *(Optional)* Upload `assets/bot-avatar.png` as the App Icon, add a clean **Description** (up to 400 chars — plain text only; Discord does not render Markdown links or buttons in the App Bio, so use the native **+ Add App** button in Step 3 instead), and add up to 5 **Tags**.
 2. **Configure the Bot & Copy `DISCORD_TOKEN` (Required):**
    - Open **Bot** in the left sidebar → click **Reset Token** and copy your token (this is your `DISCORD_TOKEN` — keep it secret and never share it in screenshots or commits).
    - Scroll down to **Privileged Gateway Intents** and turn **ON** **Server Members Intent**, then click **Save Changes** *(required — without this, the bot crashes on login)*.
