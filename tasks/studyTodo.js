@@ -164,28 +164,24 @@ function buildStudyFormEmbed(
     ? now
     : new Date((Number(form.created_at) || Math.floor(now.getTime() / 1000)) * 1000);
 
+  const { check, bolt } = require('../utils/uiEmojis').getCachedUiEmojis();
   const embed = new EmbedBuilder()
     .setColor(isOld ? 0xFFAB00 : 0x00E676)
     .setAuthor({
-      name: isOld ? 'BigOof · Pending Previous Study Form' : 'BigOof · Active Study To-Do Board',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/2232/2232688.png'
+      name: isOld ? 'BigOof · Pending Previous Study Form' : 'BigOof · Active Study To-Do Board'
     })
     .setTitle(isOld ? `🔒 Pending Study Checklist · ${displayDateLabel}`.slice(0, 256) : '✅ Study Checklist')
     .setDescription(
       isOld
         ? [
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-            `> ${calEmoji} **From:** **${displayDateLabel}**`,
+            `${bolt} ${calEmoji} **From:** **${displayDateLabel}**`,
             '> 🔒 **Day Passed:** Add, Edit & Remove are locked — only **✅ Tick Done** is allowed!',
-            '> 🧹 Auto-removes as soon as everyone ticks **100%** of remaining items.',
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+            '> 🧹 *Auto-removes as soon as everyone ticks **100%** of remaining items.*'
           ].join('\n')
         : [
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-            `> ${calEmoji} **Date:** **${displayDateLabel}**`,
-            '> ➕ **Add / ✏️ Edit / ✅ Tick:** Anyone · **🗑️ Remove:** Admin only',
-            '> 🔒 Completed items lock per user · Clears at **100%** *(or new form at 9:00 AM)*!',
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+            `${check} ${calEmoji} **Date:** **${displayDateLabel}**`,
+            '> ➕ **Add / ✏️ Edit / ✅ Tick:** Anyone · 🗑️ **Remove:** Admin only',
+            '> 🔒 *Completed items lock per user · Unfinished locks Tick-only at 9 AM · Clears at 100%*'
           ].join('\n')
     )
     .setTimestamp(embedTimestamp);

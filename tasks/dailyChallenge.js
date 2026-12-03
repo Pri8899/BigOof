@@ -15,6 +15,7 @@ const { getCFProblems, getCFStatus, getProblemsetCache, extractSolvedIds } = req
 const { resolveChannelChain, getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts, zonedDateTimeToUnix } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
+const { getUiEmojis, getBotAvatarUrl, formatExecMetrics } = require('../utils/uiEmojis');
 
 let isFirstBloodRunning = false;
 
@@ -130,23 +131,28 @@ async function postDailySuggestions(client, targetDate = null) {
     setDailyProblems(todayDateStr, p1?.id || null, p2?.id || null, p3?.id || null, p4?.id || null, p5?.id || null);
   }
 
-  const dateCalEmoji = await getCalendarEmoji(client, activeDate, TZ);
+  const [dateCalEmoji, ui] = await Promise.all([
+    getCalendarEmoji(client, activeDate, TZ),
+    getUiEmojis(client)
+  ]);
+  const botAvatarUrl = getBotAvatarUrl(client);
 
   const cfEmbed = new EmbedBuilder()
     .setColor(0x7C4DFF)
     .setAuthor({
-      name: 'Codeforces Daily Arena',
-      iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png'
+      name: 'BigOof · Daily Coding Quests',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
-    .setTitle(`🎯 Daily Coding Quests — ${todayDisplay}`)
+    .setTitle(`🎯 Daily Arena · ${todayDisplay}`)
     .setDescription(
-      `> ${dateCalEmoji} **Date:** **${todayDisplay}**\n` +
-      '> 🎯 **Sharpen your algorithms with 5 tiered challenges for today!**\n' +
-      '> 🩸 **First Blood**: Be the very first coder in the server to solve any level!\n' +
-      '> 🏆 **Daily Sweep**: Solve all 5 to claim the daily champion crown!\n\n' +
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      `${dateCalEmoji} **${todayDisplay}** · 5 tiered Codeforces quests\n` +
+      `> ${ui.bolt} **First Blood:** Fastest server solver on any tier\n` +
+      `> ${ui.trophy} **Daily Sweep:** Conquer all 5 to claim the crown`
     )
-    .setFooter({ text: 'BigOof Daily Arena · Verified automatically every 5m', iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png' })
+    .setFooter({
+      text: 'BigOof Daily Arena · Verified automatically every 5m',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+    })
     .setTimestamp();
 
   const formatProbField = (label, icon, p) => {
@@ -176,7 +182,8 @@ async function postDailySuggestions(client, targetDate = null) {
     const sent = await replaceChannelBotMessage(client, channel, {
       matchMessage: (m) =>
         m.embeds.length > 0 &&
-        (m.embeds[0].title?.includes('Daily Coding Quests') ||
+        (m.embeds[0].title?.includes('Daily Arena') ||
+         m.embeds[0].title?.includes('Daily Coding Quests') ||
          m.embeds[0].title?.includes('Daily Problem Suggestions') ||
          m.embeds[0].description?.includes('Daily Problem Suggestions')),
       payload: { content: '@everyone', embeds: [cfEmbed] },
@@ -209,7 +216,10 @@ async function broadcastToUserGuilds(client, discordId, payloadBuilder) {
       );
 
       if (targetChannel) {
-        await targetChannel.send(payloadBuilder()).catch(() => {});
+        const avatarUrl = typeof member.displayAvatarURL === 'function'
+          ? member.displayAvatarURL({ size: 256 })
+          : undefined;
+        await targetChannel.send(payloadBuilder(avatarUrl)).catch(() => {});
       }
     } catch (_) {}
   }
@@ -275,32 +285,39 @@ async function checkFirstBloods(client) {
               }
               p.currentBlood = user.discord_id;
 
-              const timeSec = sub.timeConsumedMillis / 1000;
-              const memMb = (sub.memoryConsumedBytes / 1048576).toFixed(2);
-              const embed = new EmbedBuilder()
-                .setColor(0xFF1744)
-                .setAuthor({
-                  name: 'FIRST BLOOD CLAIMED! 🩸',
-                  iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
-                })
-                .setTitle(`⚡ ${p.label} Solved First by @${user.cf_handle}!`)
-                .setURL(`https://codeforces.com/problemset/problem/${sub.problem.contestId}/${sub.problem.index}`)
-                .setDescription(
-                  `🔥 **<@${user.discord_id}>** was the **absolute first person** in the server to conquer the **${p.label}** daily challenge!\n\n` +
-                  `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                  `**Problem:** [**${sub.problem.name}**](https://codeforces.com/problemset/problem/${sub.problem.contestId}/${sub.problem.index})\n` +
-                  `**Runtime:** \`${timeSec}s\` · **Memory:** \`${memMb} MB\`\n` +
-                  `**Verdict:** \`Accepted (AC)\` 🩸\n` +
-                  `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
-                )
-                .setThumbnail('https://cdn-icons-png.flaticon.com/512/3112/3112946.png')
-                .setFooter({ text: 'BigOof First Blood Tracker · Speed & Accuracy Honor', iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png' })
-                .setTimestamp();
+              const ui = await getUiEmojis(client);
+              const botAvatarUrl = getBotAvatarUrl(client);
+              const execParts = formatExecMetrics({
+                timeMs: sub.timeConsumedMillis,
+                memBytes: sub.memoryConsumedBytes
+              });
+              const execText = execParts.length > 0 ? execParts.map(x => `\`${x}\``).join(' · ') : '`Accepted`';
+              const probUrl = `https://codeforces.com/problemset/problem/${sub.problem.contestId}/${sub.problem.index}`;
 
-              await broadcastToUserGuilds(client, user.discord_id, () => ({
-                content: `<@${user.discord_id}>`,
-                embeds: [embed]
-              }));
+              await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
+                const thumbUrl = avatarUrl || botAvatarUrl || undefined;
+                const embed = new EmbedBuilder()
+                  .setColor(0xFF1744)
+                  .setAuthor({
+                    name: 'BigOof · First Blood Claimed',
+                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                  })
+                  .setTitle(`⚡ ${p.label} · Solved First by ${user.cf_handle}!`)
+                  .setURL(probUrl)
+                  .setDescription(
+                    `${ui.fire} **<@${user.discord_id}>** was the **first solver** in the server!\n\n` +
+                    `> 🧩 **Problem:** [**${sub.problem.name}**](${probUrl})\n` +
+                    `> ${ui.bolt} **Metrics:** ${execText}\n` +
+                    `> 🩸 **Verdict:** \`Accepted (AC)\``
+                  )
+                  .setFooter({
+                    text: 'BigOof First Blood Tracker · Speed & Accuracy Honor',
+                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                  })
+                  .setTimestamp();
+                if (thumbUrl) embed.setThumbnail(thumbUrl);
+                return { content: `<@${user.discord_id}>`, embeds: [embed] };
+              });
               console.log(`[FirstBlood] Announced ${user.cf_handle} for ${pId}`);
             }
           }
@@ -318,36 +335,45 @@ async function checkFirstBloods(client) {
                 : `**[${defaultLabel}](https://codeforces.com/problemset/problem)**`;
             };
 
-            const sweepEmbed = new EmbedBuilder()
-              .setColor(0xFFD700)
-              .setAuthor({
-                name: '🏆 ULTIMATE DAILY SWEEP ACHIEVED! 🏆',
-                iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
-              })
-              .setTitle(`👑 Grand Slam Solver — @${user.cf_handle}!`)
-              .setDescription(
-                '> 🌟 **Unstoppable Performance!**\n' +
-                `> <@${user.discord_id}> has conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!\n\n` +
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
-              )
-              .setImage('https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3ZhcHhqMmxzbHoxMWh6dmd3NXl1OG1lMnNweWhkZWxobDcwcmJ5ZiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/26n6WvwCRGC16EqyQ/giphy.gif')
-              .setFooter({ text: 'BigOof Hall of Fame · Pure Algorithmic Mastery', iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png' })
-              .setTimestamp();
+            const ui = await getUiEmojis(client);
+            const botAvatarUrl = getBotAvatarUrl(client);
 
-            [
-              { id: daily.p1_id, name: '🌱 Level 1 (Novice)' },
-              { id: daily.p2_id, name: '⚔️ Level 2 (Pupil)' },
-              { id: daily.p3_id, name: '🔥 Level 3 (Specialist)' },
-              { id: daily.p4_id, name: '⚡ Level 4 (Expert)' },
-              { id: daily.p5_id, name: '👑 Level 5 (Master)' }
-            ].forEach(lvl => {
-              if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `✅ ${getProbLink(lvl.id, 'Problem')}`, inline: false });
+            await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
+              const thumbUrl = avatarUrl || botAvatarUrl || undefined;
+              const sweepEmbed = new EmbedBuilder()
+                .setColor(0xFFD700)
+                .setAuthor({
+                  name: 'BigOof · Daily Sweep Crown',
+                  ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                })
+                .setTitle(`👑 Daily Sweep Complete — ${user.cf_handle}!`)
+                .setDescription(
+                  `${ui.trophy} **Unstoppable Performance!**\n` +
+                  `> ${ui.star} <@${user.discord_id}> conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!`
+                )
+                .setFooter({
+                  text: 'BigOof Hall of Fame · Pure Algorithmic Mastery',
+                  ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                })
+                .setTimestamp();
+
+              if (thumbUrl) sweepEmbed.setThumbnail(thumbUrl);
+
+              [
+                { id: daily.p1_id, name: '🌱 Level 1 (Novice)' },
+                { id: daily.p2_id, name: '⚔️ Level 2 (Pupil)' },
+                { id: daily.p3_id, name: '🔥 Level 3 (Specialist)' },
+                { id: daily.p4_id, name: '⚡ Level 4 (Expert)' },
+                { id: daily.p5_id, name: '👑 Level 5 (Master)' }
+              ].forEach(lvl => {
+                if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `${ui.check} ${getProbLink(lvl.id, 'Problem')}`, inline: false });
+              });
+
+              return {
+                content: `${ui.fire} **<@${user.discord_id}> just swept today's challenges!**`,
+                embeds: [sweepEmbed]
+              };
             });
-
-            await broadcastToUserGuilds(client, user.discord_id, () => ({
-              content: `**<@${user.discord_id}> just swept the daily challenges!** 🔥`,
-              embeds: [sweepEmbed]
-            }));
             console.log(`[Sweep] Announced ${user.cf_handle} for daily sweep of ${activeDateStr}`);
           }
         }

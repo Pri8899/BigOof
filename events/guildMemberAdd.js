@@ -24,19 +24,21 @@ module.exports = {
       }
     }
 
+    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(member.client);
+    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(member.client);
+    const guildIcon = member.guild.iconURL({ dynamic: true }) || undefined;
+
     const welcomeEmbed = new EmbedBuilder()
       .setColor(0x5865F2)
       .setAuthor({
         name: `${member.guild.name} · Competitive Programming Hub`,
-        iconURL: member.guild.iconURL({ dynamic: true }) || undefined
+        ...(guildIcon ? { iconURL: guildIcon } : {})
       })
       .setTitle(`👋 Welcome to ${member.guild.name}, ${member.user.username}!`)
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        '> 🚀 **Welcome to the competitive programming circle!**',
-        '> 🏷️ **Role:** You have been granted the **CP** role (when configured)!',
-        '> 💡 **First Step:** Link your handles to appear on the server leaderboard!',
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${star} **Welcome to the competitive programming circle!**`,
+        '> 🏷️ **Role:** Granted the **CP** role (when configured)',
+        '> 💡 **First Step:** Link your handles to join the server leaderboard!'
       ].join('\n'))
       .addFields(
         {
@@ -62,9 +64,13 @@ module.exports = {
           inline: false
         }
       )
-      .setThumbnail(member.guild.iconURL({ dynamic: true }))
-      .setFooter({ text: `BigOof Companion · Happy Coding in ${member.guild.name}!`, iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png' })
+      .setFooter({
+        text: `BigOof Companion · Happy Coding in ${member.guild.name}!`,
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
+
+    if (guildIcon) welcomeEmbed.setThumbnail(guildIcon);
 
     await member.user.send({ embeds: [welcomeEmbed] }).catch(() => {});
 

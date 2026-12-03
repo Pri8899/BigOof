@@ -11,6 +11,7 @@ const { cfGet, getCFStatus } = require('../utils/codeforces');
 const { chunkLines } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
+const { getUiEmojis, resolveUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 /**
  * Resolves the writable wrapup/general target channel for a guild without falling back to unrelated channels.
@@ -198,7 +199,12 @@ async function analyzeContestForUsers(contestId, users) {
   return results;
 }
 
-function buildContestWrapupEmbed(contest, participantResults, { calEmoji = null } = {}) {
+function buildContestWrapupEmbed(
+  contest,
+  participantResults,
+  { calEmoji = null, botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { trophy, bolt } = resolveUiEmojis(ui);
   const sorted = [...participantResults].sort((a, b) => {
     if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
     return (a.rank || 999999) - (b.rank || 999999);
@@ -224,21 +230,21 @@ function buildContestWrapupEmbed(contest, participantResults, { calEmoji = null 
     : null;
 
   const embed = new EmbedBuilder()
-    .setColor(0x1F8DD6)
+    .setColor(0x00B8D4)
     .setAuthor({
-      name: 'Codeforces Contest Wrap-up · Morning Recap',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
+      name: 'BigOof · Morning Contest Wrap-Up',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTitle(`🏆 ${contest.name} — Standings & Upsolve Radar`.slice(0, 256))
     .setDescription([
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      `${trophy} Yesterday's system tests are final — time to clear your roadblock!`,
       roundDateLine,
-      '> 🌅 **Good morning!** Yesterday\'s round is finalized and system tests are done.',
-      '> 🎯 **Upsolve Goal:** Conquer the problem that stopped your streak yesterday!',
-      `> 🔗 **Contest Page:** [Open Round Standings & Submissions](https://codeforces.com/contest/${contest.id})`,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+      `> ${bolt} **Open Round:** [Codeforces Standings & Submissions ↗](https://codeforces.com/contest/${contest.id})`
     ].filter(Boolean).join('\n'))
-    .setFooter({ text: 'BigOof Upsolve Radar · Solve your roadblock today to grow your rating!' })
+    .setFooter({
+      text: 'BigOof Upsolve Radar · Solve your roadblock today to grow your rating!',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+    })
     .setTimestamp();
 
   const fieldChunks = chunkLines(
@@ -338,10 +344,17 @@ async function processContestWrapup(client, forceContestId = null, targetGuild =
           continue;
         }
 
-        const calEmoji = contest.startTimeSeconds
-          ? await getCalendarEmoji(client, contest.startTimeSeconds, getTimeZone())
-          : null;
-        const embed = buildContestWrapupEmbed(contest, guildResults, { calEmoji });
+        const [calEmoji, ui] = await Promise.all([
+          contest.startTimeSeconds
+            ? getCalendarEmoji(client, contest.startTimeSeconds, getTimeZone())
+            : Promise.resolve(null),
+          getUiEmojis(client)
+        ]);
+        const embed = buildContestWrapupEmbed(contest, guildResults, {
+          calEmoji,
+          botAvatarUrl: getBotAvatarUrl(client),
+          ui
+        });
         try {
           await channel.send({ embeds: [embed] });
           markContestWrappedUp(contest.id, guild.id);

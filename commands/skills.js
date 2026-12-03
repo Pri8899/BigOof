@@ -180,21 +180,21 @@ module.exports = {
     const emojis = await getPlatformEmojis(interaction.guild);
     const encodedHandle = encodeURIComponent(dbUser.cf_handle);
 
+    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
+    const userAvatar = targetUser.displayAvatarURL({ dynamic: true });
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
       .setAuthor({
-        name: 'Competitive Programming RPG Archetype',
-        iconURL: targetUser.displayAvatarURL({ dynamic: true })
+        name: 'BigOof · CP RPG Skill Matrix',
+        ...(userAvatar ? { iconURL: userAvatar } : {})
       })
+      .setTitle(`🏅 ${title}`)
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 🏆 **Class Title:** \`${title}\``,
-        `> 👤 **Codeforces:** [\`${dbUser.cf_handle}\`](https://codeforces.com/profile/${encodedHandle})`,
-        `> 📊 **Mastery:** **Level ${overallLevelInfo.level}** (\`${overallLevelInfo.currentExp}/${overallLevelInfo.nextLevelExp}\` EXP)`,
-        `> 📈 **XP Bar:** ${drawProgressBar(overallLevelInfo.currentExp, overallLevelInfo.nextLevelExp, 12)}`,
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${star} [\`${dbUser.cf_handle}\`](https://codeforces.com/profile/${encodedHandle}) · **Level ${overallLevelInfo.level}** (\`${overallLevelInfo.currentExp}/${overallLevelInfo.nextLevelExp}\` EXP)`,
+        `> ${drawProgressBar(overallLevelInfo.currentExp, overallLevelInfo.nextLevelExp, 12)}`
       ].join('\n'))
-      .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+      .setThumbnail(userAvatar)
       .addFields(
         {
           name: '⚔️ Combat & Core Disciplines',
@@ -220,7 +220,10 @@ module.exports = {
           inline: false
         }
       )
-      .setFooter({ text: 'BigOof Skill Matrix · Analyzed from Codeforces solves', iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png' })
+      .setFooter({
+        text: 'BigOof Skill Matrix · Analyzed from Codeforces solves',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
 
     return interaction.editReply({ embeds: [embed] });

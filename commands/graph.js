@@ -108,19 +108,17 @@ module.exports = {
     const emojis = await getPlatformEmojis(interaction.guild);
     const platformEmoji = platform === 'cf' ? emojis.cf : platform === 'ac' ? emojis.ac : (emojis.toph || '🟣');
 
+    const { bolt } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const embed = new EmbedBuilder()
       .setColor(embedColor)
       .setAuthor({
         name: `${platName} Career Rating Trajectory`,
-        iconURL: avatarUrl
+        ...(avatarUrl ? { iconURL: avatarUrl } : {})
       })
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 👤 **Member:** <@${userId}> (\`${displayName}\`)`,
-        `> 🌐 **Platform:** ${platformEmoji} **${platName}**`,
-        `> 🏆 **Peak (Window):** **${maxR}**`,
-        `> 📈 **Net Change:** **${sign}** (\`${ratings[0]}\` ➔ \`${lastR}\`)`,
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${bolt} **Member:** <@${userId}> (\`${displayName}\`) · ${platformEmoji} **${platName}**`,
+        `> 🏆 **Peak:** **${maxR}** · 📈 **Net Change:** **${sign}** (\`${ratings[0]}\` ➔ \`${lastR}\`)`
       ].join('\n'))
       .setImage(chartUrl)
       .addFields(
@@ -130,7 +128,10 @@ module.exports = {
         { name: '📈 Net Shift', value: `\`${sign}\``, inline: true },
         { name: '📋 Points Plotted', value: `\`${history.length}\``, inline: true }
       )
-      .setFooter({ text: 'BigOof Rating Analytics · Syncs every 5 min' })
+      .setFooter({
+        text: 'BigOof Rating Analytics · Syncs every 5 min',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
 
     return interaction.editReply({ embeds: [embed] });

@@ -431,22 +431,6 @@ async function getCFProblems(
 }
 
 /**
- * Returns how many of `problems` the handle has solved (optionally after minTimestamp seconds).
- */
-async function checkCFSolved(handle, problems, minTimestamp = 0) {
-  const subs = await getCFStatus(handle, 500);
-  if (!subs) return 0;
-
-  const solved = new Set();
-  for (const sub of subs) {
-    if (sub.verdict === 'OK' && sub.problem && (!minTimestamp || sub.creationTimeSeconds >= minTimestamp)) {
-      solved.add(`${sub.problem.contestId}-${sub.problem.index}`);
-    }
-  }
-  return problems.filter(p => solved.has(`${p.contestId}-${p.index}`)).length;
-}
-
-/**
  * Returns solved problem breakdown by division (Div 1..4 & Others/Gym).
  */
 async function getCFDivisionBreakdown(handle) {
@@ -543,7 +527,6 @@ module.exports = {
   getCFProblems,
   getProblemsetCache,
   ensureContestCache,
-  checkCFSolved,
   initializeProblemCache,
   getCFDivisionBreakdown,
   extractSolvedIds,

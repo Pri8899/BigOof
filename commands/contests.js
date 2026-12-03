@@ -38,16 +38,20 @@ module.exports = {
     const now = new Date();
     const todayLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
 
-    const [emojis, todayCal, dateEmojis] = await Promise.all([
+    const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+    const [emojis, todayCal, dateEmojis, ui] = await Promise.all([
       getPlatformEmojis(interaction.guild),
       getCalendarEmoji(interaction.client, now, TZ),
-      getCalendarEmojisForDates(interaction.client, contests.map(c => c.start_time).filter(Boolean), TZ)
+      getCalendarEmojisForDates(interaction.client, contests.map(c => c.start_time).filter(Boolean), TZ),
+      getUiEmojis(interaction.client)
     ]);
 
     const embed = buildContestListEmbed(contests, platform, apiStatus, emojis, {
       todayCal,
       dateEmojis,
-      todayLabel
+      todayLabel,
+      botAvatarUrl: getBotAvatarUrl(interaction.client),
+      ui
     });
     return interaction.editReply({ embeds: [embed] });
   }

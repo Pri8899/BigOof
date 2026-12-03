@@ -33,25 +33,29 @@ module.exports = {
       if (attachment) attachments.push(attachment.url);
     }
 
+    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
+    const userAvatar = user.displayAvatarURL({ dynamic: true });
     const quotedProblem = problem.replace(/\r?\n/g, '\n> ').slice(0, 3500);
     const embed = new EmbedBuilder()
       .setColor(0xFF9800)
       .setAuthor({
         name: 'Community Problem Solving Support',
-        iconURL: user.displayAvatarURL({ dynamic: true })
+        iconURL: userAvatar
       })
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 👤 **Author:** <@${user.id}>`,
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+        `${star} **Requested by:** <@${user.id}>`,
         '',
         '**Problem & Context:**',
         `> ${quotedProblem}`,
         '',
         '💡 *Got an idea, edge case, or complexity hint? Jump in to discuss!*'
       ].join('\n').slice(0, 4096))
-      .setThumbnail(user.displayAvatarURL({ dynamic: true }))
-      .setFooter({ text: 'BigOof Peer Support · /ask-help', iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png' })
+      .setThumbnail(userAvatar)
+      .setFooter({
+        text: 'BigOof Peer Support · /ask-help',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
 
     try {

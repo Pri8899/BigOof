@@ -117,20 +117,22 @@ module.exports = {
         totalRating: members.reduce((sum, m) => sum + m.rating, 0)
       }));
 
+      const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+      const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
       const embed = new EmbedBuilder()
         .setColor(0x7C4DFF)
         .setAuthor({
-          name: 'ICPC Team Matchmaker & Synergy Engine',
-          iconURL: 'https://cdn-icons-png.flaticon.com/512/3214/3214695.png'
+          name: 'BigOof · ICPC Synergy Matchmaker',
+          ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
         })
         .setTitle(`🏆 Balanced ICPC Rosters (${teams.length} Squad${teams.length > 1 ? 's' : ''})`)
         .setDescription(
-          '> 🧠 **Optimization Complete!**\n' +
-          `> Balanced **${numTeams * 3}** members into **${numTeams}** synergistic 3-person squads.\n\n` +
-          '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+          `${star} Balanced **${numTeams * 3}** members into **${numTeams}** synergistic 3-person squads.`
         )
-        .setThumbnail('https://cdn-icons-png.flaticon.com/512/3214/3214695.png')
-        .setFooter({ text: 'BigOof ICPC Synergy Engine · Ready for Team Contest rounds' })
+        .setFooter({
+          text: 'BigOof ICPC Synergy Engine · Ready for Team Contest rounds',
+          ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        })
         .setTimestamp();
 
       teams.forEach((t, i) => {

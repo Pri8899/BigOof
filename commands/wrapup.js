@@ -105,10 +105,18 @@ module.exports = {
       });
     }
 
-    const calEmoji = targetContest.startTimeSeconds
-      ? await getCalendarEmoji(interaction.client, targetContest.startTimeSeconds, getTimeZone())
-      : null;
-    const embed = buildContestWrapupEmbed(targetContest, memberResults, { calEmoji });
+    const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+    const [calEmoji, ui] = await Promise.all([
+      targetContest.startTimeSeconds
+        ? getCalendarEmoji(interaction.client, targetContest.startTimeSeconds, getTimeZone())
+        : Promise.resolve(null),
+      getUiEmojis(interaction.client)
+    ]);
+    const embed = buildContestWrapupEmbed(targetContest, memberResults, {
+      calEmoji,
+      botAvatarUrl: getBotAvatarUrl(interaction.client),
+      ui
+    });
 
     if (shouldBroadcast) {
       const channel = getWrapupChannel(guild);

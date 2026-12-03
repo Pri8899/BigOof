@@ -78,33 +78,45 @@ module.exports = {
       });
     }
 
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+    const [emojis, ui] = await Promise.all([
+      getPlatformEmojis(interaction.guild),
+      getUiEmojis(interaction.client)
+    ]);
+    const botAvatarUrl = getBotAvatarUrl(interaction.client);
+    const userAvatar = typeof interaction.user?.displayAvatarURL === 'function'
+      ? interaction.user.displayAvatarURL({ size: 256 })
+      : undefined;
+
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
       .setAuthor({
-        name: 'Codeforces Practice Recommender',
-        iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png'
+        name: 'BigOof · Practice Recommender',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
       })
+      .setTitle('🎯 Tailored Codeforces Recommendations')
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> ${emojis.cf} **Rating Window:** **\`${minR}\` ➔ \`${maxR}\`**`,
-        tag ? `> 🏷️ **Tag Filter:** \`${tag}\`` : null,
-        division ? `> 🏆 **Division:** **${division.toUpperCase().replace('DIV', 'Div. ')}**` : null,
-        `> 👤 **Tailored For:** <@${userId}> (${cfRating > 0 ? `Rating **${cfRating}**` : 'Unrated'})`,
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${ui.bolt} **Window:** \`${minR}\` ➔ \`${maxR}\` · **For:** <@${userId}> (${cfRating > 0 ? `Rating **${cfRating}**` : 'Unrated'})`,
+        tag ? `> 🏷️ **Tag:** \`${tag}\`` : null,
+        division ? `> 🏆 **Division:** **${division.toUpperCase().replace('DIV', 'Div. ')}**` : null
       ].filter(Boolean).join('\n'));
 
+    if (userAvatar) embed.setThumbnail(userAvatar);
+
     problems.forEach((p, i) => {
-      const tagStr = p.tags?.length > 0 ? p.tags.slice(0, 4).map(t => `\`${t}\``).join(' • ') : '`General`';
+      const tagStr = p.tags?.length > 0 ? p.tags.slice(0, 4).map(t => `\`${t}\``).join(' · ') : '`General`';
       embed.addFields({
-        name: `\`#${i + 1}\` ${p.name} · ⭐ **${p.rating}**`,
-        value: `> 🔗 [**Solve Challenge on Codeforces ↗️**](${p.url})\n> 🏷️ ${tagStr}`,
+        name: `#${i + 1} · ${p.name} · ⭐ ${p.rating}`,
+        value: `> 🔗 [**Solve on Codeforces ↗**](${p.url})\n> 🏷️ ${tagStr}`,
         inline: false
       });
     });
 
     embed
-      .setFooter({ text: 'BigOof Recommender · Solve to advance your skill tier', iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png' })
+      .setFooter({
+        text: 'BigOof Recommender · Solve to advance your skill tier',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
 
     return interaction.editReply({ embeds: [embed] });

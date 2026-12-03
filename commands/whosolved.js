@@ -77,28 +77,30 @@ module.exports = {
       }
     }
 
+    const { radar, check } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const hasSolvers = solvers.length > 0;
     const embed = new EmbedBuilder()
       .setColor(hasSolvers ? 0x00E676 : 0x5865F2)
       .setAuthor({
-        name: 'Codeforces Problem Intelligence',
-        iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png'
+        name: 'BigOof · Problem Intelligence',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
       })
       .setTitle(`🔍 Solvers for Problem ${contestId}${index}`)
       .setURL(canonicalUrl)
-      .setThumbnail('https://cdn-icons-png.flaticon.com/512/3112/3112946.png')
-      .setFooter({ text: 'BigOof Solver Directory · /whosolved' })
+      .setFooter({
+        text: 'BigOof Solver Directory · /whosolved',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
 
     if (!hasSolvers) {
       embed.setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 📌 **Problem:** [**${contestId}${index} on Codeforces ↗️**](${canonicalUrl})`,
+        `${radar} [**${contestId}${index} on Codeforces ↗**](${canonicalUrl})`,
         '> ⏳ **Status:** `Unclaimed in this server`',
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
         '',
         '💡 **No one in this server has solved this problem yet!**',
-        'Be the first coder to submit an **Accepted** solution and claim server glory! 🚀'
+        'Be the first coder to submit an **Accepted** solution and claim server glory!'
       ].join('\n'));
     } else {
       const solverLines = solvers.map((s, idx) => {
@@ -107,10 +109,8 @@ module.exports = {
       });
 
       embed.setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 📌 **Problem:** [**${contestId}${index} on Codeforces ↗️**](${canonicalUrl})`,
-        `> 🏆 **Solvers:** **\`${solvers.length}\`** server member${solvers.length > 1 ? 's' : ''}`,
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${check} [**${contestId}${index} on Codeforces ↗**](${canonicalUrl})`,
+        `> 🏆 **Server Solvers:** **\`${solvers.length}\`** member${solvers.length > 1 ? 's' : ''}`
       ].join('\n'));
 
       chunkLines(solverLines, 1000).forEach((chunk, idx) => {

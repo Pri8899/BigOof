@@ -283,6 +283,5 @@ module.exports = {
   validateTophHandle,
   getTophUser,
   calculateTophStreak,
-  fetchTophSubmissions,
-  getTophProblemDetails
+  fetchTophSubmissions
 };

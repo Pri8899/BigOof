@@ -79,11 +79,15 @@ client.once('ready', async () => {
   const { startStudyTodo } = require('./tasks/studyTodo');
   const { initializeProblemCache } = require('./utils/codeforces');
   const { initVCRecovery } = require('./commands/vc');
+  const { getUiEmojis } = require('./utils/uiEmojis');
 
   // Apply initial status immediately, then recover SQLite snapshot FIRST before any scheduler reads/writes DB
   applyBotPresence(client);
   await autoRestoreIfEmpty(client).catch(err => console.error('[Startup] Auto-restore error:', err.message));
   applyBotPresence(client);
+
+  // Warm animated UI GIF application emojis once per startup
+  await getUiEmojis(client).catch(err => console.warn('[Startup] UI emoji warm-up warning:', err.message));
 
   initializeProblemCache().catch(err => console.error('[Startup] Cache warm-up failed:', err.message));
   initVCRecovery(client).catch(err => console.error('[Startup] VC recovery failed:', err.message));

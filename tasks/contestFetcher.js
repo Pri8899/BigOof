@@ -23,6 +23,7 @@ const { buildContestEmbed, buildContestListEmbed } = require('../utils/embeds');
 const { getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
 const { getTimeZone } = require('../utils/time');
 const { getCalendarEmoji, getCalendarEmojisForDates } = require('../utils/calendarEmoji');
+const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 let isRefreshing = false;
 let isCheckingReminders = false;
@@ -214,8 +215,12 @@ async function checkAndSendContestReminders(client) {
       if (!is1h && !is24h) continue;
 
       const label = is1h ? 'Starting in ~1 hour!' : 'Starting within 24 hours!';
-      const calEmoji = await getCalendarEmoji(client, contest.start_time, TZ);
-      const embed = buildContestEmbed(contest, label, { calEmoji });
+      const [calEmoji, ui] = await Promise.all([
+        getCalendarEmoji(client, contest.start_time, TZ),
+        getUiEmojis(client)
+      ]);
+      const botAvatarUrl = getBotAvatarUrl(client);
+      const embed = buildContestEmbed(contest, label, { calEmoji, botAvatarUrl, ui });
       const alertHeader = is1h
         ? `🚨 **1-Hour Contest Reminder:** **${contest.name}** starts soon!`
         : `${calEmoji} **24-Hour Contest Reminder:** **${contest.name}** starts tomorrow!`;
@@ -259,7 +264,8 @@ async function checkAndSendContestReminders(client) {
 function isRadarOverviewMessage(msg) {
   return Boolean(
     msg.embeds?.length > 0 &&
-    (msg.embeds[0].title?.includes('Upcoming Competitive Programming Contests') ||
+    (msg.embeds[0].title?.includes('Competitive Programming Schedule') ||
+     msg.embeds[0].title?.includes('Upcoming Competitive Programming Contests') ||
      msg.embeds[0].title?.includes('Upcoming Contests') ||
      msg.embeds[0].title?.includes('Full Overview'))
   );
@@ -292,10 +298,12 @@ async function postContestSummary(client, specificGuildId = null) {
     const todayLabel = nowDate.toLocaleDateString('en-US', {
       weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ
     });
-    const [todayCal, dateEmojis] = await Promise.all([
+    const [todayCal, dateEmojis, ui] = await Promise.all([
       getCalendarEmoji(client, nowDate, TZ),
-      getCalendarEmojisForDates(client, contests.map(c => c.start_time).filter(Boolean), TZ)
+      getCalendarEmojisForDates(client, contests.map(c => c.start_time).filter(Boolean), TZ),
+      getUiEmojis(client)
     ]);
+    const botAvatarUrl = getBotAvatarUrl(client);
 
     for (const { guild_id, channel } of targets) {
       try {
@@ -305,7 +313,7 @@ async function postContestSummary(client, specificGuildId = null) {
           'all',
           { cf: cfStatus, ac: acStatus, toph: tophStatus },
           emojis,
-          { todayCal, dateEmojis, todayLabel }
+          { todayCal, dateEmojis, todayLabel, botAvatarUrl, ui }
         );
 
         // Preserve still-upcoming or ongoing reminders so they sit below the refreshed radar overview and drop once over

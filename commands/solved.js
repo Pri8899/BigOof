@@ -41,26 +41,26 @@ module.exports = {
       const cfRank = cf?.rank_title || 'Unrated';
 
       const emojis = await getPlatformEmojis(interaction.guild);
+      const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+      const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
       const encodedHandle = encodeURIComponent(user.cf_handle);
       const profileUrl = `https://codeforces.com/profile/${encodedHandle}`;
 
       const embed = new EmbedBuilder()
         .setColor(getCFRankColor(cfRating))
         .setAuthor({
-          name: `${displayName}'s Codeforces Solve Breakdown`,
-          iconURL: avatarUrl,
+          name: `${displayName} · Solve Breakdown`,
+          ...(avatarUrl ? { iconURL: avatarUrl } : {}),
           url: profileUrl
         })
-        .setTitle(`📊 Codeforces Portfolio — @${user.cf_handle}`)
+        .setTitle(`📊 Codeforces Portfolio — ${user.cf_handle}`)
         .setURL(profileUrl)
-        .setThumbnail(avatarUrl)
         .setDescription([
-          '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-          `> ${emojis.cf} **Handle:** [\`${user.cf_handle}\`](${profileUrl})`,
-          `> 🏅 **Rating:** **${cfRating > 0 ? cfRating : 'Unrated'}** · *${cfRank}*`,
-          `> 🧩 **Total Solved:** **\`${cfSolved.toLocaleString()}\`** problems`,
-          '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+          `${star} **Handle:** [\`${user.cf_handle}\`](${profileUrl}) · **Rating:** \`${cfRating > 0 ? cfRating : 'Unrated'}\` (*${cfRank}*)`,
+          `> 🧩 **Total Solved:** **\`${cfSolved.toLocaleString()}\`** problems`
         ].join('\n'));
+
+      if (avatarUrl) embed.setThumbnail(avatarUrl);
 
       const breakdown = await getCFDivisionBreakdown(user.cf_handle);
       if (breakdown) {
@@ -90,7 +90,7 @@ module.exports = {
 
       embed.setTimestamp().setFooter({
         text: 'BigOof Solve Analytics · Live from Codeforces API',
-        iconURL: 'https://codeforces.org/s/0/images/codeforces-telegram-square.png'
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
       });
       return interaction.editReply({ embeds: [embed] });
     } catch (err) {

@@ -12,6 +12,7 @@ const { buildWeeklyWrapupEmbed } = require('../utils/embeds');
 const { resolveChannelChain } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
+const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 const WEEKLY_PLATFORMS = ['cf', 'ac', 'toph'];
 
@@ -92,7 +93,11 @@ async function runWeeklyWrapup(client, updateSnapshots = false) {
   const now = new Date();
   const { dateStr: todayStr } = getLocalParts(now, TZ);
   const weekLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
-  const calEmoji = await getCalendarEmoji(client, now, TZ);
+  const [calEmoji, ui] = await Promise.all([
+    getCalendarEmoji(client, now, TZ),
+    getUiEmojis(client)
+  ]);
+  const botAvatarUrl = getBotAvatarUrl(client);
 
   let postedCount = 0;
   const sentChannels = new Set();
@@ -112,7 +117,7 @@ async function runWeeklyWrapup(client, updateSnapshots = false) {
       if (guildUsers.length === 0) continue;
 
       const { allSolved, allRatingGains } = computeStats(guildUsers);
-      const embed = buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji, weekLabel });
+      const embed = buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji, weekLabel, botAvatarUrl, ui });
 
       await channel.send({ content: '@everyone', embeds: [embed] }).catch(() =>
         channel.send({ embeds: [embed] })
@@ -131,7 +136,7 @@ async function runWeeklyWrapup(client, updateSnapshots = false) {
 
     if (globalChannel) {
       const { allSolved, allRatingGains } = computeStats(users);
-      const embed = buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji, weekLabel });
+      const embed = buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji, weekLabel, botAvatarUrl, ui });
       await globalChannel.send({ content: '@everyone', embeds: [embed] }).catch(() =>
         globalChannel.send({ embeds: [embed] })
       );

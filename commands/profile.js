@@ -3,6 +3,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getUser, getRatings, getAllStreaks, upsertUser } = require('../database/db');
 const { buildProfileEmbed, errorEmbed, resolveTargetMeta } = require('../utils/embeds');
 const { getPlatformEmojis } = require('../utils/emojis');
+const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -38,8 +39,14 @@ module.exports = {
       });
     }
 
-    const emojis = await getPlatformEmojis(interaction.guild);
-    const embed = buildProfileEmbed(target, user, ratings, emojis, streaks);
+    const [emojis, ui] = await Promise.all([
+      getPlatformEmojis(interaction.guild),
+      getUiEmojis(interaction.client)
+    ]);
+    const embed = buildProfileEmbed(target, user, ratings, emojis, streaks, {
+      botAvatarUrl: getBotAvatarUrl(interaction.client),
+      ui
+    });
     return interaction.editReply({ embeds: [embed] });
   }
 };

@@ -252,31 +252,21 @@ function buildLobbyEmbed(match, participants) {
     : '⚔️ **3x3 Battle Grid** *(1st AC: 100% pts · Later AC: 1/3 pts · 2,500 max pts)*';
   const effectiveCount = isClassic ? match.problems_count : 9;
 
+  const { sword } = require('./uiEmojis').getCachedUiEmojis();
   return new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setAuthor({
-      name: 'Codeforces Duel Arena',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
-    })
+    .setAuthor({ name: 'BigOof · Duel Lobby' })
     .setTitle(`⚔️ Lockout Match Lobby · ID \`${match.id}\``)
     .setDescription([
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `> 👑 **Host:** <@${match.creator_id}>`,
-      `> 🎮 **Battle Format:** ${modeLabel}`,
-      `> 🏅 **Target Rating:** **${match.rating}**`,
-      `> 🏆 **Division:** ${divValue}`,
-      `> ⏱️ **Time Limit:** **${match.duration_min} mins**`,
-      `> 🔢 **Problems:** **${effectiveCount} challenges**`,
-      match.tag ? `> 🏷️ **Tag:** \`${match.tag}\`` : null,
-      `> 🆔 **Match Key:** \`${match.id}\``,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      `${sword} ${modeLabel}`,
+      `> 👑 **Host:** <@${match.creator_id}> · 🏅 **Rating:** \`${match.rating}\` · ${divValue}`,
+      `> ⏱️ **Duration:** **${match.duration_min} mins** · 🔢 **Problems:** **${effectiveCount}**${match.tag ? ` · 🏷️ \`${match.tag}\`` : ''}`,
       '',
       `👥 **Contenders Ready (${participants.length}):**`,
       pList || '> *Waiting for challengers to click Join below...*',
       '',
       '💡 *Host can click **Start Match** once at least 2 contenders have joined!*'
-    ].filter(Boolean).join('\n'))
-    .setThumbnail('https://cdn-icons-png.flaticon.com/512/3112/3112946.png')
+    ].join('\n'))
     .setFooter({ text: 'BigOof Lockout Duel · Real-time Codeforces sync' })
     .setTimestamp();
 }

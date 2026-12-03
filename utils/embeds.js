@@ -4,6 +4,7 @@ const { chunkLines } = require('./envHelper');
 const { detectLanguage } = require('./github');
 const { resolveCalendarDateKey } = require('./calendarEmoji');
 const { getTimeZone } = require('./time');
+const { resolveUiEmojis, formatExecMetrics } = require('./uiEmojis');
 
 const STREAK_ROLES = [
   { name: '☄️ 2+ Year Streak',  min: 730, color: 0xFF0055, badge: '☄️' },
@@ -50,12 +51,6 @@ const PLATFORM_BADGE = {
   Custom:     '🌟 Custom Contest'
 };
 
-const PLATFORM_ICONS = {
-  cf:   'https://codeforces.org/s/0/images/codeforces-telegram-square.png',
-  ac:   'https://img.atcoder.jp/assets/logo.png',
-  toph: 'https://toph.co/images/appleicon.png'
-};
-
 function getCFRankColor(rating) {
   if (!rating || rating === 0) return 0x808080;
   if (rating >= 3000) return 0x880000;
@@ -96,20 +91,27 @@ function resolveTargetMeta(target, fallbackIcon = undefined) {
   return { id, displayName, avatarUrl };
 }
 
-function successEmbed(title, description) {
+function successEmbed(title, description, { botAvatarUrl = undefined, ui = null } = {}) {
+  const { check } = resolveUiEmojis(ui);
+  const authorOpts = { name: 'BigOof · Action Succeeded' };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
+
   return new EmbedBuilder()
     .setColor(COLORS.Success)
-    .setAuthor({ name: 'BigOof · Action Succeeded', iconURL: 'https://cdn-icons-png.flaticon.com/512/190/190411.png' })
+    .setAuthor(authorOpts)
     .setTitle(`✅ ${String(title || 'Success')}`.slice(0, 256))
-    .setDescription(String(description || '').slice(0, 4096))
+    .setDescription(`${check} ${String(description || '').trim()}`.slice(0, 4096))
     .setFooter({ text: 'BigOof · Competitive Programming Companion' })
     .setTimestamp();
 }
 
-function errorEmbed(title, description) {
+function errorEmbed(title, description, { botAvatarUrl = undefined } = {}) {
+  const authorOpts = { name: 'BigOof · Notice' };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
+
   return new EmbedBuilder()
     .setColor(COLORS.Error)
-    .setAuthor({ name: 'BigOof · Notice', iconURL: 'https://cdn-icons-png.flaticon.com/512/753/753345.png' })
+    .setAuthor(authorOpts)
     .setTitle(`❌ ${String(title || 'Error')}`.slice(0, 256))
     .setDescription(String(description || '').slice(0, 4096))
     .setFooter({ text: 'BigOof · Competitive Programming Companion' })
@@ -118,7 +120,12 @@ function errorEmbed(title, description) {
 
 // ── 1. Contest Notification Embed (24h / 1h alerts) ─────────────
 
-function buildContestEmbed(contest, timeUntilLabel = 'Starting Soon!', { calEmoji = '🕒' } = {}) {
+function buildContestEmbed(
+  contest,
+  timeUntilLabel = 'Starting Soon!',
+  { calEmoji = '🕒', botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { radar, bolt } = resolveUiEmojis(ui);
   const startTime = contest.startTime ?? contest.start_time;
   const durSec = contest.durationSec ?? contest.duration_sec;
   const platform = contest.platform;
@@ -133,27 +140,38 @@ function buildContestEmbed(contest, timeUntilLabel = 'Starting Soon!', { calEmoj
   if (!durationStr.trim()) durationStr = 'TBD';
 
   const color = COLORS[platform] ?? COLORS.default;
+  const authorOpts = { name: PLATFORM_BADGE[platform] ?? platform, url };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
 
   return new EmbedBuilder()
     .setColor(color)
-    .setAuthor({ name: PLATFORM_BADGE[platform] ?? platform, url })
+    .setAuthor(authorOpts)
     .setTitle(`🏆 ${name}`.slice(0, 256))
     .setURL(url)
     .setDescription([
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `> ⏳ **Countdown:** ${startTime ? `<t:${startTime}:R>` : 'Starting Soon!'}`,
-      `> ${calEmoji} **Starts At:** ${startTime ? `<t:${startTime}:F>` : 'TBD'}`,
-      `> ⏱️ **Duration:** \`${durationStr.trim()}\``,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `🔗 [**Click here to open contest & register →**](${url})`
+      `${radar} **${timeUntilLabel}**`,
+      '',
+      `> ⏳ **Starts:** ${startTime ? `<t:${startTime}:R> · <t:${startTime}:F>` : 'Starting Soon!'}`,
+      `> ${calEmoji} **Duration:** \`${durationStr.trim()}\``,
+      `> 🧹 *Auto-clears from this channel when the contest ends*`,
+      '',
+      `${bolt} [**Open Contest & Register ↗**](${url})`
     ].join('\n'))
-    .setFooter({ text: `BigOof Contest Radar · ${timeUntilLabel}` })
+    .setFooter({ text: `BigOof Contest Radar · ${timeUntilLabel}`, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
     .setTimestamp();
 }
 
 // ── 2. Profile Summary Embed ─────────────────────────────────────
 
-function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '🔴', toph: '🟣' }, streaks = []) {
+function buildProfileEmbed(
+  target,
+  user,
+  ratings,
+  emojis = { cf: '🔵', ac: '🔴', toph: '🟣' },
+  streaks = [],
+  { botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { star, fire } = resolveUiEmojis(ui);
   const ratingMap = {};
   for (const r of ratings) ratingMap[r.platform] = r;
 
@@ -172,16 +190,15 @@ function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '�
   const embed = new EmbedBuilder()
     .setColor(embedColor)
     .setAuthor({
-      name: `${displayName}'s Competitive Programming Portfolio`,
-      iconURL: avatarUrl
+      name: `${displayName} · Competitive Profile`,
+      ...(avatarUrl ? { iconURL: avatarUrl } : {})
     })
-    .setTitle('📊 Performance Summary')
-    .setThumbnail(avatarUrl)
-    .setDescription([
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `🧩 **Total Problems Solved:** **\`${totalSolved.toLocaleString()}\`** across all platforms`,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-    ].join('\n'));
+    .setTitle('📊 Performance Portfolio')
+    .setDescription(
+      `${star} **Total Solved:** \`${totalSolved.toLocaleString()}\` problems across linked judges`
+    );
+
+  if (avatarUrl) embed.setThumbnail(avatarUrl);
 
   if (user?.cf_handle) {
     const st = streakMap.cf?.current_streak || 0;
@@ -191,17 +208,16 @@ function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '�
       value: cf
         ? [
             `> 🔗 **Handle:** [\`${user.cf_handle}\`](${cfUrl})`,
-            `> 🏆 **Rating:** **${cf.rating}** · *(Max: ${cf.max_rating})*`,
-            `> 🎖️ **Rank Tier:** ${cf.rank_title}`,
-            `> 🧩 **Solved:** **\`${cf.solved}\`** problems · 🔥 **Streak:** ${getStreakBadge(st)}`
+            `> 🏆 **Rating:** **${cf.rating}** *(Peak ${cf.max_rating})* · ${cf.rank_title}`,
+            `> 🧩 **Solved:** \`${cf.solved}\` · ${st > 0 ? fire : '🔥'} ${getStreakBadge(st)}`
           ].join('\n')
-        : `> 🔗 **Handle:** [\`${user.cf_handle}\`](${cfUrl})\n> _Stats syncing..._`,
+        : `> 🔗 **Handle:** [\`${user.cf_handle}\`](${cfUrl})\n> *Stats syncing...*`,
       inline: false
     });
   } else {
     embed.addFields({
       name: `${emojis.cf || '🔵'} Codeforces`,
-      value: '> _Not linked yet_ · Use `/link platform:Codeforces` to connect',
+      value: '> *Not linked yet* · Run `/link platform:Codeforces`',
       inline: false
     });
   }
@@ -213,12 +229,11 @@ function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '�
       name: `${emojis.ac || '🔴'} AtCoder`,
       value: ac
         ? [
-            `> 🔗 **Handle:** [\`${user.ac_handle}\`](${acUrl})`,
-            `> 🎯 **Rating:** **${ac.rating}** · *(Max: ${ac.max_rating})*`,
-            `> 🎖️ **Rank:** ${ac.rank_title}`,
-            `> 🧩 **Solved:** **\`${ac.solved}\`** problems · 🔥 **Streak:** ${getStreakBadge(st)}`
+            `> 🔗 [\`${user.ac_handle}\`](${acUrl})`,
+            `> 🎯 **${ac.rating}** *(Peak ${ac.max_rating})* · ${ac.rank_title}`,
+            `> 🧩 \`${ac.solved}\` solved · ${getStreakBadge(st)}`
           ].join('\n')
-        : `> 🔗 **Handle:** [\`${user.ac_handle}\`](${acUrl})\n> _Stats syncing..._`,
+        : `> 🔗 [\`${user.ac_handle}\`](${acUrl})\n> *Stats syncing...*`,
       inline: true
     });
   }
@@ -230,12 +245,11 @@ function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '�
       name: `${emojis.toph || '🟣'} Toph`,
       value: toph
         ? [
-            `> 🔗 **Handle:** [\`${user.toph_handle}\`](${tophUrl})`,
-            `> ⚡ **Rating:** **${toph.rating}**`,
-            `> 🎖️ **Rank:** ${toph.rank_title}`,
-            `> 🧩 **Solved:** **\`${toph.solved}\`** problems · 🔥 **Streak:** ${getStreakBadge(st)}`
+            `> 🔗 [\`${user.toph_handle}\`](${tophUrl})`,
+            `> ⚡ **${toph.rating}** · ${toph.rank_title}`,
+            `> 🧩 \`${toph.solved}\` solved · ${getStreakBadge(st)}`
           ].join('\n')
-        : `> 🔗 **Handle:** [\`${user.toph_handle}\`](${tophUrl})\n> _Stats syncing..._`,
+        : `> 🔗 [\`${user.toph_handle}\`](${tophUrl})\n> *Stats syncing...*`,
       inline: true
     });
   }
@@ -244,22 +258,25 @@ function buildProfileEmbed(target, user, ratings, emojis = { cf: '🔵', ac: '�
     const ghUrl = `https://github.com/${encodeURIComponent(user.github_handle)}`;
     embed.addFields({
       name: '🐙 GitHub',
-      value: [
-        `> 🔗 **Account:** [\`${user.github_handle}\`](${ghUrl})`,
-        '> Public commits, PRs, releases, and repositories tracked in real time.'
-      ].join('\n'),
+      value: `> 🔗 [\`${user.github_handle}\`](${ghUrl}) · Commits, PRs & releases tracked live`,
       inline: false
     });
   }
 
-  embed.setFooter({ text: 'BigOof · Live rating & submission sync' });
+  embed.setFooter({ text: 'BigOof · Live Rating & Submission Sync', ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) });
   embed.setTimestamp();
   return embed;
 }
 
 // ── 3. Leaderboard & Pinned Dashboard ────────────────────────────
 
-function buildDashboardEmbed(rows, streaks = [], emojis = { cf: '🔵', ac: '🔴', toph: '🟣' }) {
+function buildDashboardEmbed(
+  rows,
+  streaks = [],
+  emojis = { cf: '🔵', ac: '🔴', toph: '🟣' },
+  { botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { trophy, fire } = resolveUiEmojis(ui);
   const medals = ['🥇', '🥈', '🥉'];
 
   const streakMap = {};
@@ -282,22 +299,27 @@ function buildDashboardEmbed(rows, streaks = [], emojis = { cf: '🔵', ac: '�
     return 'Newbie';
   }
 
+  const totalClubSolves = rows.reduce((sum, r) => sum + (r.cf_solved || 0) + (r.ac_solved || 0) + (r.toph_solved || 0), 0);
+  const authorOpts = { name: 'BigOof · Live Standings' };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
+
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
-    .setAuthor({
-      name: 'Server Leaderboard · Top Competitive Coders',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
-    })
-    .setTitle('🏆 Server Leaderboard · Community Standings')
-    .setDescription([
-      'Ranked by **Codeforces rating**, solved problems, and active daily streaks.',
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-    ].join('\n'));
+    .setAuthor(authorOpts)
+    .setTitle('🏆 Server Leaderboard')
+    .setDescription(
+      rows.length > 0
+        ? [
+            `${trophy} **${rows.length}** Linked Coder${rows.length === 1 ? '' : 's'} · **\`${totalClubSolves.toLocaleString()}\`** Combined Solves`,
+            `> Ranked by **Codeforces rating**, solved problems & active daily streaks`
+          ].join('\n')
+        : `${trophy} Ranked by **Codeforces rating**, solved problems & active daily streaks.`
+    );
 
   if (rows.length === 0) {
     embed.addFields({
       name: 'No Active Members',
-      value: '_No members have linked their accounts yet._\nUse `/link platform:Codeforces handle:your_handle` to appear on the leaderboard!'
+      value: '> *No members have linked their accounts yet.*\n> Run `/link platform:Codeforces handle:your_handle` to join the board!'
     });
   } else {
     const listLines = rows.slice(0, 15).map((row, i) => {
@@ -310,7 +332,7 @@ function buildDashboardEmbed(rows, streaks = [], emojis = { cf: '🔵', ac: '�
         const solves = `\`${(row.cf_solved || 0).toLocaleString()} solved\``;
         const cfStreak = streakMap[row.discord_id]?.cf ?? row.cf_streak ?? 0;
         const streak = getStreakBadge(cfStreak, true);
-        return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${streak}` : ''}`;
+        return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${i === 0 ? `${fire} ` : ''}${streak}` : ''}`;
       }
 
       if (row.ac_linked && (row.ac_rating >= row.toph_rating || !row.toph_linked)) {
@@ -337,48 +359,51 @@ function buildDashboardEmbed(rows, streaks = [], emojis = { cf: '🔵', ac: '�
     });
   }
 
-  embed.setFooter({ text: 'BigOof Live Dashboard · Updates on activity & daily 9:00 AM' });
+  embed.setFooter({
+    text: 'BigOof Live Dashboard · Updates on activity & daily 9:00 AM',
+    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+  });
   embed.setTimestamp();
   return embed;
 }
 
 // ── 4. Full Contest Schedule Radar ───────────────────────────────
 
+function contestSortTier(contest, nowSec) {
+  const start = Number(contest.startTime ?? contest.start_time ?? 0);
+  const dur = Number(contest.durationSec ?? contest.duration_sec ?? 0);
+  const isLive = start > 0 && dur > 0 && start <= nowSec && (start + dur) > nowSec;
+  // Priority: 0 = regular live contest (<=6h), 1 = upcoming contest, 2 = multi-day ongoing practice/marathon
+  if (isLive && dur <= 6 * 3600) return 0;
+  if (!isLive && start > nowSec) return 1;
+  return 2;
+}
+
 function buildContestListEmbed(
   contests,
   platform = 'all',
   apiStatus = {},
   emojis = { cf: '🔵', ac: '🔴', toph: '🟣' },
-  { todayCal = '🕒', dateEmojis = null, todayLabel = null } = {}
+  { todayCal = '🕒', dateEmojis = null, todayLabel = null, botAvatarUrl = undefined, ui = null } = {}
 ) {
+  const { radar, live } = resolveUiEmojis(ui);
   const PLATFORM_ORDER = ['Codeforces', 'AtCoder', 'Toph', 'Custom'];
   const PLATFORM_HEADER = {
-    Codeforces: `${emojis.cf || '🔵'} **Codeforces Rounds**`,
-    AtCoder:    `${emojis.ac || '🔴'} **AtCoder Contests**`,
-    Toph:       `${emojis.toph || '🟣'} **Toph Events**`,
-    Custom:     '🌟 **Community Custom Contests**'
+    Codeforces: `${emojis.cf || '🔵'} Codeforces Rounds`,
+    AtCoder:    `${emojis.ac || '🔴'} AtCoder Contests`,
+    Toph:       `${emojis.toph || '🟣'} Toph Events`,
+    Custom:     '🌟 Community Custom Contests'
   };
   const TZ = getTimeZone();
+  const nowSec = Math.floor(Date.now() / 1000);
 
   const filtered = platform === 'all'
     ? contests.filter(c => PLATFORM_ORDER.includes(c.platform))
     : contests.filter(c => c.platform.toLowerCase().startsWith(platform.toLowerCase()));
 
   const dateLine = todayLabel
-    ? `${todayCal} **Today (${todayLabel}):** Live contest schedule & 24h / 1h reminders.`
-    : `${todayCal} Live contest schedule with real-time countdowns and 24h / 1h reminder alerts.`;
-
-  const embed = new EmbedBuilder()
-    .setColor(0x1F8DD6)
-    .setAuthor({
-      name: 'Autonomous Contest Radar',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/833/833472.png'
-    })
-    .setTitle('🏁 Upcoming Competitive Programming Contests')
-    .setDescription([
-      dateLine,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-    ].join('\n'));
+    ? `${radar} **Today (${todayLabel}):** Live contest schedule & countdowns`
+    : `${radar} Live contest schedule with real-time countdowns`;
 
   const statusIcons = [
     apiStatus.cf !== false ? '🟢 CF' : '🔴 CF',
@@ -386,12 +411,28 @@ function buildContestListEmbed(
     apiStatus.toph !== false ? '🟢 Toph' : '🔴 Toph'
   ].join(' · ');
 
+  const authorOpts = { name: 'BigOof · Autonomous Contest Radar' };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
+
+  const embed = new EmbedBuilder()
+    .setColor(0x00B8D4)
+    .setAuthor(authorOpts)
+    .setTitle('🏁 Competitive Programming Schedule')
+    .setDescription([
+      dateLine,
+      `> 🔔 Alerts at **24h** & **1h** · Reminders auto-remove when a contest ends`,
+      `> ${todayCal} **Feeds:** ${statusIcons}`
+    ].join('\n'));
+
   if (filtered.length === 0) {
     embed.addFields({
       name: 'No Contests Scheduled',
-      value: '_No upcoming contests found matching your selected platform filter._'
+      value: '> *No upcoming contests found matching your selected platform filter.*'
     });
-    embed.setFooter({ text: `BigOof Contest Radar · 0 contests listed · API: ${statusIcons}` });
+    embed.setFooter({
+      text: 'BigOof Contest Radar · 0 contests listed',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+    });
     embed.setTimestamp();
     return embed;
   }
@@ -404,7 +445,13 @@ function buildContestListEmbed(
 
   let totalCount = 0;
   for (const p of PLATFORM_ORDER) {
-    const list = grouped[p];
+    const list = grouped[p].sort((a, b) => {
+      const ta = contestSortTier(a, nowSec);
+      const tb = contestSortTier(b, nowSec);
+      if (ta !== tb) return ta - tb;
+      return (a.startTime ?? a.start_time ?? 0) - (b.startTime ?? b.start_time ?? 0);
+    });
+
     if (list.length > 0) {
       const topList = list.slice(0, 5);
       totalCount += topList.length;
@@ -418,9 +465,14 @@ function buildContestListEmbed(
           const dm = Math.floor((durSec % 3600) / 60);
           durStr = dh > 0 ? (dm > 0 ? `${dh}h ${dm}m` : `${dh}h`) : `${dm}m`;
         }
-        const timeStr = start ? `<t:${start}:R> (<t:${start}:d>)` : 'TBD';
+
+        const isLive = start && durSec && start <= nowSec && (start + durSec) > nowSec;
         const rowCal = (start && dateEmojis?.get(resolveCalendarDateKey(start, TZ))) || todayCal || '🕒';
-        return `\`${i + 1}.\` **[${c.name}](${c.url})**\n> ⏱️ \`${durStr}\` · ${rowCal} Starts ${timeStr}`;
+        const statusText = isLive
+          ? `${live} **LIVE** · Ends <t:${start + durSec}:R>`
+          : (start ? `${rowCal} Starts <t:${start}:R> (<t:${start}:d>)` : `${rowCal} TBD`);
+
+        return `\`${i + 1}.\` [**${c.name}**](${c.url})\n> ⏱️ \`${durStr}\` · ${statusText}`;
       });
 
       const chunks = chunkLines(lines, 1000);
@@ -433,7 +485,10 @@ function buildContestListEmbed(
     }
   }
 
-  embed.setFooter({ text: `BigOof Contest Radar · ${totalCount} contests listed · API: ${statusIcons}` });
+  embed.setFooter({
+    text: `BigOof Contest Radar · ${totalCount} contest${totalCount === 1 ? '' : 's'} tracked`,
+    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+  });
   embed.setTimestamp();
   return embed;
 }
@@ -448,11 +503,16 @@ function isICPCProblem(problem) {
   return false;
 }
 
-function buildSubmissionEmbed(user, problem, platform) {
+function buildSubmissionEmbed(
+  user,
+  problem,
+  platform,
+  { avatarUrl = undefined, botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { check, bolt } = resolveUiEmojis(ui);
   const isCF = platform === 'cf';
   const isAC = platform === 'ac';
   const platName = isCF ? 'Codeforces' : isAC ? 'AtCoder' : 'Toph';
-  const platIcon = PLATFORM_ICONS[platform] || PLATFORM_ICONS.cf;
   const isICPC = isICPCProblem(problem);
 
   const diffVal = problem.rating || problem.difficulty;
@@ -464,7 +524,7 @@ function buildSubmissionEmbed(user, problem, platform) {
   }
 
   const tags = (problem.tags && problem.tags.length)
-    ? problem.tags.slice(0, 4).map(t => `\`${t}\``).join(' • ')
+    ? problem.tags.slice(0, 4).map(t => `\`${t}\``).join(' · ')
     : '`General`';
 
   const rawContestName = problem.contestName || (problem.contestId ? `Round #${problem.contestId}` : 'Practice');
@@ -480,62 +540,69 @@ function buildSubmissionEmbed(user, problem, platform) {
   }
   const contestLine = contestUrl ? `[${rawContestName}](${contestUrl})` : rawContestName;
 
-  const execParts = [];
-  if (problem.timeSec !== undefined && problem.timeSec !== null) execParts.push(`\`${problem.timeSec}s\``);
-  if (problem.memoryMb !== undefined && problem.memoryMb !== null) execParts.push(`\`${problem.memoryMb} MB\``);
-  const execLine = execParts.length > 0 ? `**Execution:** ${execParts.join(' · ')} · \`Accepted\`\n` : '';
+  const execParts = formatExecMetrics({
+    timeMs: problem.timeMs,
+    timeSec: problem.timeSec,
+    memBytes: problem.memoryBytes,
+    memMb: problem.memoryMb
+  });
+  const execLine = execParts.length > 0
+    ? `> ${bolt} **Execution:** ${execParts.map(x => `\`${x}\``).join(' · ')} · \`Accepted\`\n`
+    : '';
 
-  const authorTitle = isICPC
-    ? `🏆 Accepted ICPC Solution! · ${platName}`
-    : `Accepted Solution! · ${platName}`;
+  const authorName = isICPC
+    ? `ICPC Accepted · ${platName}`
+    : `Accepted Solution · ${platName}`;
   const headline = isICPC
-    ? `🥇 ${user.username || 'Competitor'} conquered an ICPC problem!`
-    : `🎉 ${user.username || 'Competitor'} just conquered a problem!`;
-  const intro = isICPC
-    ? `**<@${user.discord_id}>** submitted an **Accepted ICPC** solution! 🏆`
-    : `**<@${user.discord_id}>** submitted an **Accepted** solution!`;
+    ? `🥇 ${user.username || 'Competitor'} solved an ICPC problem!`
+    : `🎉 ${user.username || 'Competitor'} solved a problem!`;
+  const thumbUrl = avatarUrl || botAvatarUrl || undefined;
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(isICPC ? COLORS.Custom : COLORS.Success)
-    .setAuthor({ name: authorTitle, iconURL: platIcon })
+    .setAuthor({ name: authorName, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
     .setTitle(headline.slice(0, 256))
     .setDescription(
-      `${intro}\n\n` +
-      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-      `**Problem:** [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})\n` +
-      `**Contest:** ${contestLine}\n` +
-      `**Difficulty:** ${diffBadge}\n` +
+      `${check} **<@${user.discord_id}>** conquered [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})\n\n` +
+      `> 🏟️ **Contest:** ${contestLine}\n` +
+      `> 🎯 **Difficulty:** ${diffBadge}\n` +
       execLine +
-      `**Topic Tags:** ${tags}\n` +
-      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
+      `> 🏷️ **Topics:** ${tags}`
     )
-    .setThumbnail(platIcon)
     .setFooter({
       text: isICPC
-        ? 'BigOof Live Submission Feed · ICPC Glory! 🏆'
-        : 'BigOof Live Submission Feed · Keep the streak alive! 🔥'
+        ? 'BigOof Live Submission Feed · ICPC Glory!'
+        : 'BigOof Live Submission Feed · Keep the streak alive!',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTimestamp();
+
+  if (thumbUrl) embed.setThumbnail(thumbUrl);
+  return embed;
 }
 
 // ── 6. Weekly Wrap-Up Embed ──────────────────────────────────────
 
-function buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji = null, weekLabel = null } = {}) {
+function buildWeeklyWrapupEmbed(
+  allSolved,
+  allRatingGains,
+  { calEmoji = null, weekLabel = null, botAvatarUrl = undefined, ui = null } = {}
+) {
+  const { trophy, fire, star } = resolveUiEmojis(ui);
   const topClimber = allRatingGains[0];
   const topGrinder = allSolved[0];
 
   const descLines = [
     calEmoji && weekLabel ? `> ${calEmoji} **Week Ended:** **${weekLabel}**` : null,
-    "Celebrating our community's hardest grinders and top rating climbers this week!",
-    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+    `${trophy} Celebrating this week's top rating climbers & problem grinders.`
   ].filter(Boolean);
+
+  const authorOpts = { name: 'BigOof · Weekly Hall of Fame' };
+  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
 
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
-    .setAuthor({
-      name: 'BigOof Weekly Hall of Fame 🏆',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/3112/3112946.png'
-    })
+    .setAuthor(authorOpts)
     .setTitle('📰 Weekly Community Digest')
     .setDescription(descLines.join('\n'));
 
@@ -545,8 +612,8 @@ function buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji = null, we
     const endVal = topClimber.end ?? topClimber.cf_end ?? 0;
     const climberPing = topClimber.discord_id ? `<@${topClimber.discord_id}>` : `**${topClimber.username}**`;
     embed.addFields({
-      name: '🚀 Rating Climber MVP of the Week',
-      value: `👑 ${climberPing} gained **\`+${gainVal} rating\`** this week!\n*(${startVal} ➔ ${endVal})*`,
+      name: '🚀 Rating Climber MVP',
+      value: `${star} ${climberPing} gained **\`+${gainVal} rating\`** (${startVal} ➔ ${endVal})`,
       inline: false
     });
   }
@@ -554,8 +621,8 @@ function buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji = null, we
   if (topGrinder && topGrinder.solved_this_week > 0) {
     const grinderPing = topGrinder.discord_id ? `<@${topGrinder.discord_id}>` : `**${topGrinder.username}**`;
     embed.addFields({
-      name: '🔨 Problem Grinder MVP of the Week',
-      value: `🌟 ${grinderPing} conquered **\`${topGrinder.solved_this_week}\`** Accepted problems this week!`,
+      name: '🔨 Problem Grinder MVP',
+      value: `${fire} ${grinderPing} conquered **\`${topGrinder.solved_this_week}\`** Accepted problems this week!`,
       inline: false
     });
   }
@@ -565,18 +632,21 @@ function buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji = null, we
     const lines = topSolvers.map((s, idx) => {
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉';
       const userRef = s.discord_id ? `<@${s.discord_id}>` : `**${s.username || 'Coder'}**`;
-      return `${medal} ${userRef} · \`${s.solved_this_week} problems solved\``;
+      return `${medal} ${userRef} · \`${s.solved_this_week} solved\``;
     });
-    embed.addFields({ name: '🎯 Top Problem Solvers This Week', value: lines.join('\n'), inline: false });
+    embed.addFields({ name: '🎯 Top Problem Solvers', value: lines.join('\n'), inline: false });
   } else if (!(topClimber && (topClimber.gain > 0 || topClimber.rating_gained > 0)) && !(topGrinder && topGrinder.solved_this_week > 0)) {
     embed.addFields({
       name: '🌱 Quiet Week',
-      value: '_No new rating gains or solved problems recorded this week yet — keep grinding!_',
+      value: '> *No new rating gains or solved problems recorded this week yet — keep grinding!*',
       inline: false
     });
   }
 
-  embed.setFooter({ text: 'BigOof Weekly Digest · Posted every Sunday at 9:00 PM' });
+  embed.setFooter({
+    text: 'BigOof Weekly Digest · Posted every Sunday at 9:00 PM',
+    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+  });
   embed.setTimestamp();
   return embed;
 }
@@ -591,8 +661,11 @@ function buildCompareEmbed(opts) {
     cfData1, cfData2,
     solvedSet1Size, solvedSet2Size,
     commonCount, unique1, unique2,
-    h2h, streak1, streak2
+    h2h, streak1, streak2,
+    botAvatarUrl = undefined,
+    ui = null
   } = opts;
+  const { sword, fire } = resolveUiEmojis(ui);
 
   const r1 = cfData1.rating || 0;
   const r2 = cfData2.rating || 0;
@@ -611,61 +684,53 @@ function buildCompareEmbed(opts) {
   const embed = new EmbedBuilder()
     .setColor(embedColor)
     .setAuthor({
-      name: 'BigOof · Head-to-Head Competitive Clash ⚔️',
-      iconURL: 'https://cdn-icons-png.flaticon.com/512/833/833472.png'
+      name: 'BigOof · Head-to-Head Clash',
+      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTitle(`⚔️ ${name1} VS ${name2}`.slice(0, 256))
-    .setDescription([
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `**${name1}** (\`${cfHandle1}\`)  **VS**  **${name2}** (\`${cfHandle2}\`)`,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-    ].join('\n'))
-    .setThumbnail(avatar1 || avatar2)
+    .setDescription(
+      `${sword} **${name1}** (\`${cfHandle1}\`) **vs** **${name2}** (\`${cfHandle2}\`)`
+    )
     .addFields(
       {
         name: '🏆 Codeforces Rating & Rank',
         value: [
-          `> **${name1}**: **\`${r1}\`** (${cfData1.rank_title})${crown1}`,
-          `> **${name2}**: **\`${r2}\`** (${cfData2.rank_title})${crown2}`,
+          `> **${name1}**: \`${r1}\` (${cfData1.rank_title})${crown1}`,
+          `> **${name2}**: \`${r2}\` (${cfData2.rank_title})${crown2}`,
           `> ${ratingBar} *${r1 !== r2 ? `${r1 > r2 ? name1 : name2} leads by ${Math.abs(r1 - r2)}` : 'Dead even!'}*`
         ].join('\n'),
         inline: false
       },
       {
-        name: '📈 Peak Rating (All-Time)',
-        value: [
-          `> **${name1}**: **\`${maxR1}\`**`,
-          `> **${name2}**: **\`${maxR2}\`**`
-        ].join('\n'),
+        name: '📈 Peak Rating',
+        value: `> **${name1}**: \`${maxR1}\`\n> **${name2}**: \`${maxR2}\``,
         inline: true
       },
       {
-        name: '🔥 Active Daily Streak',
-        value: [
-          `> **${name1}**: ${getStreakBadge(streak1)}`,
-          `> **${name2}**: ${getStreakBadge(streak2)}`
-        ].join('\n'),
+        name: '🔥 Active Streak',
+        value: `> **${name1}**: ${fire} ${getStreakBadge(streak1)}\n> **${name2}**: ${getStreakBadge(streak2)}`,
         inline: true
       },
       {
         name: '🧩 Total Problems Solved',
         value: [
-          `> **${name1}**: **\`${solvedSet1Size}\`** solves${solveCrown1}`,
-          `> **${name2}**: **\`${solvedSet2Size}\`** solves${solveCrown2}`,
+          `> **${name1}**: \`${solvedSet1Size}\` solves${solveCrown1}`,
+          `> **${name2}**: \`${solvedSet2Size}\` solves${solveCrown2}`,
           `> ${solvesBar}`
         ].join('\n'),
         inline: false
       },
       {
-        name: '🤝 Problem Overlap & Uniqueness',
+        name: '🤝 Problem Overlap',
         value: [
-          `> 👥 **Both Solved:** **\`${commonCount}\`** common problems`,
-          `> 🌟 **Unique to ${name1}:** **\`${unique1}\`** problems`,
-          `> 🌟 **Unique to ${name2}:** **\`${unique2}\`** problems`
+          `> 👥 **Both Solved:** \`${commonCount}\``,
+          `> 🌟 **Unique:** **${name1}** \`${unique1}\` · **${name2}** \`${unique2}\``
         ].join('\n'),
         inline: false
       }
     );
+
+  if (avatar1 || avatar2) embed.setThumbnail(avatar1 || avatar2);
 
   if (h2h && h2h.total > 0) {
     embed.addFields({
@@ -675,31 +740,29 @@ function buildCompareEmbed(opts) {
     });
   }
 
-  embed.setFooter({ text: 'BigOof · May the best algorithm win!' });
+  embed.setFooter({ text: 'BigOof · May the best algorithm win!', ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) });
   embed.setTimestamp();
   return embed;
 }
 
 // ── 8. GitHub Profile & Activity Embeds ──────────────────────────
 
-function buildGitHubProfileEmbed(ghUser) {
+function buildGitHubProfileEmbed(ghUser, { ui = null } = {}) {
+  const { star } = resolveUiEmojis(ui);
   const profileUrl = ghUser.profileUrl || `https://github.com/${encodeURIComponent(ghUser.login)}`;
   const embed = new EmbedBuilder()
     .setColor(0x24292E)
     .setAuthor({
-      name: `${ghUser.name || ghUser.login}'s GitHub Profile`,
-      iconURL: ghUser.avatarUrl || undefined,
+      name: `${ghUser.name || ghUser.login} · GitHub Profile`,
+      ...(ghUser.avatarUrl ? { iconURL: ghUser.avatarUrl } : {}),
       url: profileUrl
     })
     .setTitle(`🐙 ${ghUser.login}`)
     .setURL(profileUrl)
     .setDescription([
-      ghUser.bio ? `> *${ghUser.bio}*\n` : '',
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `📦 **Public Repositories:** \`${ghUser.publicRepos ?? 0}\``,
-      `👥 **Followers:** \`${ghUser.followers ?? 0}\` · **Following:** \`${ghUser.following ?? 0}\``,
-      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      `[**View Full GitHub Profile ↗️**](${profileUrl})`
+      ghUser.bio ? `> *${ghUser.bio}*` : null,
+      `${star} **Repositories:** \`${ghUser.publicRepos ?? 0}\` · **Followers:** \`${ghUser.followers ?? 0}\` · **Following:** \`${ghUser.following ?? 0}\``,
+      `[**Open Full GitHub Profile ↗**](${profileUrl})`
     ].filter(Boolean).join('\n'))
     .setFooter({ text: 'BigOof GitHub Integration' })
     .setTimestamp();
@@ -708,7 +771,8 @@ function buildGitHubProfileEmbed(ghUser) {
   return embed;
 }
 
-function buildGitHubActivityEmbed(user, event, commitDetails = null) {
+function buildGitHubActivityEmbed(user, event, commitDetails = null, { botAvatarUrl = undefined, ui = null } = {}) {
+  const { bolt, star } = resolveUiEmojis(ui);
   const repoName = event.repo?.name || 'repository';
   const repoUrl = `https://github.com/${repoName}`;
   const actor = event.actor?.login || user.github_handle || user.username || 'Developer';
@@ -752,16 +816,20 @@ function buildGitHubActivityEmbed(user, event, commitDetails = null) {
     }
 
     const lines = [
-      `🚀 ${actorMention} pushed${grouped ? ` **${grouped.length} commits**` : ''} to **\`${repoName}\`**`,
+      `${bolt} ${actorMention} pushed${grouped ? ` **${grouped.length} commits**` : ''} to **\`${repoName}\`**`,
       '',
       ...bodyLines,
       `🌿 **Branch:** \`${branch}\` · 📁 **Files:** \`${filesCount}\`${stats ? ` · \`+${stats.additions}/-${stats.deletions}\`` : ''}${lang ? ` · ${lang.emoji} ${lang.name}` : ''}${timeSuffix}`,
-      `[**Inspect Commit [${shortSha}] on GitHub ↗️**](${commitUrl})`
+      `[**Inspect Commit [${shortSha}] on GitHub ↗**](${commitUrl})`
     ];
 
-    return new EmbedBuilder()
+    const embed = new EmbedBuilder()
       .setColor(0x2EA44F)
-      .setAuthor({ name: `${actor} · GitHub Push`, iconURL: event.actor?.avatar_url, url: repoUrl })
+      .setAuthor({
+        name: `${actor} · GitHub Push`,
+        ...(event.actor?.avatar_url ? { iconURL: event.actor.avatar_url } : {}),
+        url: repoUrl
+      })
       .setTitle(
         (grouped
           ? `🔨 Push to ${repoName} (${grouped.length} commits) [${shortSha}]`
@@ -770,45 +838,55 @@ function buildGitHubActivityEmbed(user, event, commitDetails = null) {
       )
       .setURL(commitUrl)
       .setDescription(lines.join('\n'))
-      .setFooter({ text: 'BigOof GitHub Stream' })
+      .setFooter({ text: 'BigOof GitHub Stream', ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
       .setTimestamp(footerTimestamp);
+
+    if (event.actor?.avatar_url) embed.setThumbnail(event.actor.avatar_url);
+    return embed;
   }
 
   let title = `📦 Activity in ${repoName}`;
-  let summary = `Activity by ${actorMention} in **[${repoName}](${repoUrl})**`;
+  let summary = `${star} Activity by ${actorMention} in **[${repoName}](${repoUrl})**`;
 
   if (event.type === 'CreateEvent') {
     const refType = event.payload?.ref_type || 'resource';
     const refName = event.payload?.ref ? `\`${event.payload.ref}\`` : '';
     title = `✨ Created ${refType} in ${repoName}`;
-    summary = `${actorMention} created ${refType} ${refName} in **[${repoName}](${repoUrl})**`;
+    summary = `${star} ${actorMention} created ${refType} ${refName} in **[${repoName}](${repoUrl})**`;
   } else if (event.type === 'PullRequestEvent') {
     const action = event.payload?.action || 'updated';
     const pr = event.payload?.pull_request;
     title = `🔀 Pull Request ${action}: #${pr?.number || ''}`;
-    summary = `${actorMention} **${action}** PR **[${pr?.title || repoName}](${pr?.html_url || repoUrl})**`;
+    summary = `${star} ${actorMention} **${action}** PR **[${pr?.title || repoName}](${pr?.html_url || repoUrl})**`;
   } else if (event.type === 'IssuesEvent') {
     const action = event.payload?.action || 'updated';
     const issue = event.payload?.issue;
     title = `🐛 Issue ${action}: #${issue?.number || ''}`;
-    summary = `${actorMention} **${action}** issue **[${issue?.title || repoName}](${issue?.html_url || repoUrl})**`;
+    summary = `${star} ${actorMention} **${action}** issue **[${issue?.title || repoName}](${issue?.html_url || repoUrl})**`;
   } else if (event.type === 'ReleaseEvent') {
     const rel = event.payload?.release;
     title = `🏷️ New Release: ${rel?.tag_name || repoName}`;
-    summary = `${actorMention} published release **[${rel?.name || rel?.tag_name || repoName}](${rel?.html_url || repoUrl})**`;
+    summary = `${star} ${actorMention} published release **[${rel?.name || rel?.tag_name || repoName}](${rel?.html_url || repoUrl})**`;
   } else if (event.type === 'ForkEvent') {
     title = `🍴 Forked ${repoName}`;
-    summary = `${actorMention} forked **[${repoName}](${repoUrl})**`;
+    summary = `${star} ${actorMention} forked **[${repoName}](${repoUrl})**`;
   }
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(0x8957E5)
-    .setAuthor({ name: `${actor} on GitHub`, iconURL: event.actor?.avatar_url, url: repoUrl })
+    .setAuthor({
+      name: `${actor} on GitHub`,
+      ...(event.actor?.avatar_url ? { iconURL: event.actor.avatar_url } : {}),
+      url: repoUrl
+    })
     .setTitle(title.slice(0, 256))
     .setURL(repoUrl)
-    .setDescription(`${summary}${timeSuffix ? `\n🕒 **Occurred:** <t:${eventUnix}:f> (<t:${eventUnix}:R>)` : ''}\n\n[**Open ${repoName} on GitHub ↗️**](${repoUrl})`)
-    .setFooter({ text: 'BigOof GitHub Stream' })
+    .setDescription(`${summary}${timeSuffix ? `\n> 🕒 **Occurred:** <t:${eventUnix}:f> (<t:${eventUnix}:R>)` : ''}\n\n[**Open ${repoName} on GitHub ↗**](${repoUrl})`)
+    .setFooter({ text: 'BigOof GitHub Stream', ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
     .setTimestamp(footerTimestamp);
+
+  if (event.actor?.avatar_url) embed.setThumbnail(event.actor.avatar_url);
+  return embed;
 }
 
 module.exports = {
@@ -826,6 +904,5 @@ module.exports = {
   getCFRankColor,
   resolveTargetMeta,
   STREAK_ROLES,
-  CF_ROLES,
-  PLATFORM_ICONS
+  CF_ROLES
 };

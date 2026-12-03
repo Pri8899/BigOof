@@ -51,23 +51,27 @@ module.exports = {
       if (backupId) activeCount++;
     }
 
+    const { radar } = require('../../utils/uiEmojis').getCachedUiEmojis(interaction.client);
+    const botAvatarUrl = require('../../utils/uiEmojis').getBotAvatarUrl(interaction.client);
+    const guildIcon = interaction.guild.iconURL({ dynamic: true }) || undefined;
     const embed = new EmbedBuilder()
       .setColor(0x5865F2)
       .setAuthor({
-        name: 'Server Channel Configuration',
-        iconURL: interaction.guild.iconURL({ dynamic: true }) || undefined
+        name: 'BigOof · Channel Router',
+        ...(guildIcon ? { iconURL: guildIcon } : {})
       })
-      .setTitle(`⚙️ Channel Router — ${interaction.guild.name}`)
+      .setTitle(`⚙️ Channel Configuration — ${interaction.guild.name}`)
       .setDescription([
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-        `> 🏛️ **Server:** **${interaction.guild.name}**`,
-        `> 📡 **Active Feeds:** **\`${activeCount}\`** of **\`${totalCount}\`** configured`,
-        '> 💡 **Quick Setup:** Run `/set-channel feature:All Features` to bind all feeds at once!',
-        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        `${radar} **Active Feeds:** \`${activeCount}\` of \`${totalCount}\` configured`,
+        '> 💡 **Quick Setup:** Run `/set-channel feature:All Features` to bind all feeds at once.'
       ].join('\n'))
-      .setThumbnail(interaction.guild.iconURL({ dynamic: true }))
-      .setFooter({ text: 'BigOof Admin Routing Suite · /set-channel to reconfigure' })
+      .setFooter({
+        text: 'BigOof Admin Routing Suite · /set-channel to reconfigure',
+        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      })
       .setTimestamp();
+
+    if (guildIcon) embed.setThumbnail(guildIcon);
 
     chunkLines(coreLines, 1000, '\n\n').forEach((chunk, idx) => {
       embed.addFields({ name: idx === 0 ? '⚡ Competitive Feeds & Dashboards' : '⚡ Feeds (cont.)', value: chunk, inline: false });

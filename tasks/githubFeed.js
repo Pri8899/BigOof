@@ -207,7 +207,11 @@ async function syncUserGitHub(client, user, { manualSync = false, seedOnly = fal
           }
         };
 
-        const embed = buildGitHubActivityEmbed(user, syntheticPushEvent, enrichedDetails);
+        const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+        const embed = buildGitHubActivityEmbed(user, syntheticPushEvent, enrichedDetails, {
+          botAvatarUrl: getBotAvatarUrl(client),
+          ui: await getUiEmojis(client)
+        });
         const sent = await broadcastToChannels(channels, embed);
         if (sent) {
           postedCount++;
@@ -251,7 +255,11 @@ async function syncUserGitHub(client, user, { manualSync = false, seedOnly = fal
           extraDetails = await getCommitDetails(event.repo.name, event.payload.head);
         }
 
-        const embed = buildGitHubActivityEmbed(user, event, extraDetails);
+        const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+        const embed = buildGitHubActivityEmbed(user, event, extraDetails, {
+          botAvatarUrl: getBotAvatarUrl(client),
+          ui: await getUiEmojis(client)
+        });
         const sent = await broadcastToChannels(channels, embed);
         if (sent) {
           postedCount++;

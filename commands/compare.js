@@ -3,8 +3,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getUser, getStreak, getHeadToHeadVersus } = require('../database/db');
 const { getCFUser } = require('../utils/codeforces');
 const { buildCompareEmbed, errorEmbed, resolveTargetMeta } = require('../utils/embeds');
-
-const CF_ICON = 'https://codeforces.org/s/0/images/codeforces-telegram-square.png';
+const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -39,9 +38,10 @@ module.exports = {
     const handle1Opt = interaction.options.getString('handle1')?.trim() || null;
     const handle2Opt = interaction.options.getString('handle2')?.trim() || null;
 
+    const fallbackIcon = getBotAvatarUrl(interaction.client);
     let cfHandle1 = null, cfHandle2 = null;
     let name1 = null, name2 = null;
-    let avatar1 = CF_ICON, avatar2 = CF_ICON;
+    let avatar1 = fallbackIcon, avatar2 = fallbackIcon;
     let discordId1 = null, discordId2 = null;
 
     if (handle1Opt && handle2Opt) {
@@ -60,7 +60,7 @@ module.exports = {
           )]
         });
       }
-      const callerMeta = resolveTargetMeta(interaction.member || interaction.user, CF_ICON);
+      const callerMeta = resolveTargetMeta(interaction.member || interaction.user, fallbackIcon);
       discordId1 = callerMeta.id;
       name1 = callerMeta.displayName;
       avatar1 = callerMeta.avatarUrl;
@@ -69,7 +69,7 @@ module.exports = {
       name2 = cfHandle2;
     } else if ((u1 || u2) && (handle1Opt || handle2Opt)) {
       const target = u1 || u2;
-      const meta = resolveTargetMeta(target, CF_ICON);
+      const meta = resolveTargetMeta(target, fallbackIcon);
       const dbU = getUser(meta.id);
       if (!dbU?.cf_handle) {
         return interaction.editReply({
@@ -86,8 +86,8 @@ module.exports = {
       const target1 = (u1 && u2) ? u1 : (interaction.member || interaction.user);
       const target2 = (u1 && u2) ? u2 : (u1 || u2);
 
-      const m1 = resolveTargetMeta(target1, CF_ICON);
-      const m2 = resolveTargetMeta(target2, CF_ICON);
+      const m1 = resolveTargetMeta(target1, fallbackIcon);
+      const m2 = resolveTargetMeta(target2, fallbackIcon);
       const user1 = getUser(m1.id);
       const user2 = getUser(m2.id);
 
@@ -155,6 +155,7 @@ module.exports = {
     const streak1 = discordId1 ? (getStreak(discordId1, 'cf')?.current_streak || 0) : null;
     const streak2 = discordId2 ? (getStreak(discordId2, 'cf')?.current_streak || 0) : null;
 
+    const ui = await getUiEmojis(interaction.client);
     const embed = buildCompareEmbed({
       name1, name2,
       avatar1, avatar2,
@@ -167,7 +168,9 @@ module.exports = {
       unique2,
       h2h,
       streak1,
-      streak2
+      streak2,
+      botAvatarUrl: fallbackIcon,
+      ui
     });
 
     return interaction.editReply({ embeds: [embed] });

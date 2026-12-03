@@ -17,6 +17,7 @@ const { fetchTophSubmissions, getTophUser, calculateTophStreak } = require('../u
 const { buildSubmissionEmbed } = require('../utils/embeds');
 const { resolveChannelChain } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
+const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 
 function extractACIndex(problemId) {
   const parts = String(problemId || '').split('_');
@@ -200,6 +201,10 @@ async function fetchACSubmissions(user) {
 async function broadcastSubmission(client, user, sub, platform) {
   let sentAny = false;
   const sentChannels = new Set();
+  const [ui, botAvatarUrl] = await Promise.all([
+    getUiEmojis(client),
+    Promise.resolve(getBotAvatarUrl(client))
+  ]);
 
   for (const guild of client.guilds.cache.values()) {
     try {
@@ -219,7 +224,10 @@ async function broadcastSubmission(client, user, sub, platform) {
 
       if (targetChannel && !sentChannels.has(targetChannel.id)) {
         sentChannels.add(targetChannel.id);
-        const embed = buildSubmissionEmbed(user, sub, platform);
+        const avatarUrl = typeof member.displayAvatarURL === 'function'
+          ? member.displayAvatarURL({ size: 256 })
+          : undefined;
+        const embed = buildSubmissionEmbed(user, sub, platform, { avatarUrl, botAvatarUrl, ui });
         await targetChannel.send({ embeds: [embed] });
         sentAny = true;
       }
