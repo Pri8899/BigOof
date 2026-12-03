@@ -3,6 +3,8 @@ const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getAllUsers } = require('../database/db');
 const { getCFStatus } = require('../utils/codeforces');
 const { chunkLines } = require('../utils/envHelper');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   guildOnly: true,
@@ -77,13 +79,15 @@ module.exports = {
       }
     }
 
-    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
+    const botAvatarUrl = getBotAvatarUrl(interaction.client);
+    const platformLogos = await getPlatformEmojis(interaction.guild, interaction.client);
+    const cfIconUrl = getPlatformIconUrl('cf', platformLogos, interaction.client) || botAvatarUrl;
     const hasSolvers = solvers.length > 0;
     const embed = new EmbedBuilder()
       .setColor(hasSolvers ? 0x00E676 : 0x5865F2)
       .setAuthor({
         name: 'Codeforces Problem Intelligence',
-        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        ...(cfIconUrl ? { iconURL: cfIconUrl } : {})
       })
       .setTitle(`🔍 Solvers for Problem ${contestId}${index}`)
       .setURL(canonicalUrl)

@@ -40,7 +40,7 @@ module.exports = {
     }
 
     const [emojis, ui] = await Promise.all([
-      getPlatformEmojis(interaction.guild),
+      getPlatformEmojis(interaction.guild, interaction.client),
       getUiEmojis(interaction.client)
     ]);
     const embed = buildProfileEmbed(target, user, ratings, emojis, streaks, {

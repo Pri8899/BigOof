@@ -2,8 +2,9 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getUser, getRatings } = require('../database/db');
 const { getCFDivisionBreakdown } = require('../utils/codeforces');
-const { getPlatformEmojis } = require('../utils/emojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 const { getCFRankColor, errorEmbed, resolveTargetMeta } = require('../utils/embeds');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -40,8 +41,9 @@ module.exports = {
       const cfRating = cf?.rating || 0;
       const cfRank = cf?.rank_title || 'Unrated';
 
-      const emojis = await getPlatformEmojis(interaction.guild);
-      const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
+      const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
+      const botAvatarUrl = getBotAvatarUrl(interaction.client);
+      const cfIconUrl = getPlatformIconUrl('cf', emojis, interaction.client) || avatarUrl;
       const encodedHandle = encodeURIComponent(user.cf_handle);
       const profileUrl = `https://codeforces.com/profile/${encodedHandle}`;
 
@@ -49,7 +51,7 @@ module.exports = {
         .setColor(getCFRankColor(cfRating))
         .setAuthor({
           name: `${displayName}'s Codeforces Solve Breakdown`,
-          ...(avatarUrl ? { iconURL: avatarUrl } : {}),
+          ...(cfIconUrl ? { iconURL: cfIconUrl } : {}),
           url: profileUrl
         })
         .setTitle(`📊 Codeforces Portfolio — ${user.cf_handle}`)

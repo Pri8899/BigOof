@@ -17,6 +17,8 @@ const {
   buildVSMatchComponents,
   concludeMatch
 } = require('../tasks/vsPoller');
+const { getPlatformIconUrl } = require('./emojis');
+const { getBotAvatarUrl } = require('./uiEmojis');
 
 async function handleVSButton(interaction, client) {
   const [action, matchId] = interaction.customId.split('_');
@@ -61,7 +63,7 @@ async function handleVSJoin(interaction, matchId) {
 
   joinVSMatch(matchId, interaction.user.id, user.cf_handle);
   const updatedParticipants = getVSParticipants(matchId);
-  const embed = buildLobbyEmbed(match, updatedParticipants);
+  const embed = buildLobbyEmbed(match, updatedParticipants, interaction.client);
   await interaction.update({ embeds: [embed] });
 }
 
@@ -177,7 +179,7 @@ async function handleVSStart(interaction, matchId) {
   }
 
   const updatedMatch = getVSMatch(matchId);
-  const embed = buildVSMatchEmbed(updatedMatch, participants);
+  const embed = buildVSMatchEmbed(updatedMatch, participants, interaction.client);
   const components = buildVSMatchComponents(updatedMatch, participants);
   await interaction.editReply({ embeds: [embed], components });
 
@@ -239,7 +241,7 @@ async function handleVSAbort(interaction, matchId, client) {
   });
 }
 
-function buildLobbyEmbed(match, participants) {
+function buildLobbyEmbed(match, participants, client = null) {
   const pList = participants.map((p, idx) =>
     `> \`${idx + 1}.\` <@${p.discord_id}> · [\`${p.cf_handle}\`](https://codeforces.com/profile/${encodeURIComponent(p.cf_handle)})`
   ).join('\n');
@@ -251,10 +253,14 @@ function buildLobbyEmbed(match, participants) {
     ? '🏁 **Classic Race** *(Time decay scoring)*'
     : '⚔️ **3x3 Battle Grid** *(1st AC: 100% pts · Later AC: 1/3 pts · 2,500 max pts)*';
   const effectiveCount = isClassic ? match.problems_count : 9;
+  const authorIcon = getPlatformIconUrl('cf', null, client) || getBotAvatarUrl(client);
 
   return new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setAuthor({ name: 'Codeforces Duel Arena' })
+    .setAuthor({
+      name: 'Codeforces Duel Arena',
+      ...(authorIcon ? { iconURL: authorIcon } : {})
+    })
     .setTitle(`⚔️ Lockout Match Lobby · ID \`${match.id}\``)
     .setDescription([
       `> 👑 **Host:** <@${match.creator_id}>`,

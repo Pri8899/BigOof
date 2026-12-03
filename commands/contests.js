@@ -17,9 +17,9 @@ module.exports = {
         .setRequired(false)
         .addChoices(
           { name: '🌐 All Platforms',   value: 'all' },
-          { name: '🏆 Codeforces',      value: 'codeforces' },
-          { name: '🎯 AtCoder',         value: 'atcoder' },
-          { name: '⚡ Toph',            value: 'toph' },
+          { name: 'Codeforces',         value: 'codeforces' },
+          { name: 'AtCoder',            value: 'atcoder' },
+          { name: 'Toph',               value: 'toph' },
           { name: '🌟 Custom Contests', value: 'custom' }
         )
     ),
@@ -41,7 +41,7 @@ module.exports = {
 
     const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
     const [emojis, todayCal, dateEmojis, ui] = await Promise.all([
-      getPlatformEmojis(interaction.guild),
+      getPlatformEmojis(interaction.guild, interaction.client),
       getCalendarEmoji(interaction.client, now, TZ),
       getCalendarEmojisForDates(interaction.client, contests.map(c => c.start_time).filter(Boolean), TZ),
       getUiEmojis(interaction.client)

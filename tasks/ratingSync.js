@@ -22,6 +22,7 @@ const { buildDashboardEmbed, STREAK_ROLES, CF_ROLES } = require('../utils/embeds
 const { computeLeaderboard } = require('../commands/leaderboard');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 
 function ensureInitialWeeklySnapshot(discordId, platform, stats) {
   if (!getWeeklySnapshot(discordId, platform)) {
@@ -198,10 +199,16 @@ async function postRatingChange(client, discordId, username, platform, oldRating
   const platName = { cf: 'Codeforces', ac: 'AtCoder', toph: 'Toph' }[platform] ?? platform;
   const contestLabel = formatContestLabel(lastContest);
   const botAvatarUrl = getBotAvatarUrl(client);
+  let platformLogos = await getPlatformEmojis(null, client);
 
   for (const guild of client.guilds.cache.values()) {
     const member = guild.members.cache.get(discordId) || await guild.members.fetch(discordId).catch(() => null);
     if (!member) continue;
+
+    if (!getPlatformIconUrl(platform, platformLogos, client)) {
+      platformLogos = await getPlatformEmojis(guild, client);
+    }
+    const authorIcon = getPlatformIconUrl(platform, platformLogos, client) || botAvatarUrl;
 
     const channel = await getTargetChannel(client, 'rating_channel_id', 'RATING_CHANNEL_ID', guild.id);
     if (!channel) continue;
@@ -226,7 +233,7 @@ async function postRatingChange(client, discordId, username, platform, oldRating
       .setColor(color)
       .setAuthor({
         name: `${username} · ${platName} Rating Shift`,
-        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        ...(authorIcon ? { iconURL: authorIcon } : {})
       })
       .setTitle(`${trend} ${isUp ? 'Rating Surge' : 'Rating Adjustment'}: ${sign} pts`)
       .setDescription(desc)
@@ -386,7 +393,6 @@ async function updateDashboard(client, specificGuildId = null) {
     const allUsers = getAllUsers();
     const ratings = getAllRatings();
     const streaks = getAllStreaks();
-    const { getPlatformEmojis } = require('../utils/emojis');
 
     const targets = await getGuildTargetChannels(client, 'dashboard_channel_id', 'DASHBOARD_CHANNEL_ID', specificGuildId);
     if (targets.length === 0) return;
@@ -403,7 +409,7 @@ async function updateDashboard(client, specificGuildId = null) {
           : allUsers;
 
         const rows = computeLeaderboard(serverUsers, ratings, streaks);
-        const emojis = await getPlatformEmojis(channel.guild);
+        const emojis = await getPlatformEmojis(channel.guild, client);
         const embed = buildDashboardEmbed(rows, streaks, emojis, { botAvatarUrl });
 
         await replaceChannelBotMessage(client, channel, {

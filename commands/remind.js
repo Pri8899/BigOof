@@ -8,6 +8,7 @@ const {
 } = require('../database/db');
 const { successEmbed } = require('../utils/embeds');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis, resolvePlatformKey } = require('../utils/emojis');
 
 const ALL_PLATFORMS = ['Codeforces', 'AtCoder', 'Toph', 'Custom'];
 
@@ -28,9 +29,9 @@ module.exports = {
             .setRequired(true)
             .addChoices(
               { name: '🌐 All Platforms', value: 'all' },
-              { name: '🏆 Codeforces Only', value: 'Codeforces' },
-              { name: '🎯 AtCoder Only', value: 'AtCoder' },
-              { name: '⚡ Toph Only', value: 'Toph' },
+              { name: 'Codeforces Only', value: 'Codeforces' },
+              { name: 'AtCoder Only', value: 'AtCoder' },
+              { name: 'Toph Only', value: 'Toph' },
               { name: '🌟 Custom Contests Only', value: 'Custom' },
               { name: '🔕 Disable Auto-Alerts', value: 'off' }
             )
@@ -61,15 +62,18 @@ module.exports = {
     if (sub === 'list') {
       const prefs = getUserContestPrefs(userId);
       const subs = getUserContestSubscriptions(userId);
+      const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
 
       const autoText = prefs.dm_enabled && prefs.platforms.length > 0
         ? `🟢 **Enabled** · **${prefs.platforms.join(', ')}** (\`${prefs.lead_minutes}m\` before start)`
         : '⚪ **Disabled** *(use `/remind auto` or click **🔔 Remind Me** on Contest Radar)*';
 
       const subsText = subs.length > 0
-        ? subs.slice(0, 12).map(c =>
-            `• [**${c.name}**](${c.url}) (${c.platform}) · <t:${c.start_time}:R>${c.dm_sent ? ' ✅ *DM sent*' : ''}`
-          ).join('\n')
+        ? subs.slice(0, 12).map(c => {
+            const pKey = resolvePlatformKey(c.platform);
+            const badge = (pKey && emojis[pKey]) ? `${emojis[pKey]} ` : '';
+            return `• ${badge}[**${c.name}**](${c.url}) (${c.platform}) · <t:${c.start_time}:R>${c.dm_sent ? ' ✅ *DM sent*' : ''}`;
+          }).join('\n')
         : '_No individual contests pinned yet._';
 
       const embed = new EmbedBuilder()

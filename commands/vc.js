@@ -23,6 +23,8 @@ const {
 } = require('../utils/codeforces');
 const { chunkLines } = require('../utils/envHelper');
 const { errorEmbed, successEmbed } = require('../utils/embeds');
+const { getPlatformIconUrl } = require('../utils/emojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 const vcTimers = new Map();
 
@@ -60,7 +62,7 @@ async function getCFUserWindowSolvedKeys(handle, startedAt, endsAt) {
   return solved;
 }
 
-function buildVCEmbed(vc, problems, participants = [], ended = false, individualSolves = null) {
+function buildVCEmbed(vc, problems, participants = [], ended = false, individualSolves = null, client = null) {
   const endsAt = vc.ends_at ?? (vc.started_at + vc.duration_sec);
   const isTeam = vc.type && vc.type.startsWith('team');
   const teamsCount = (vc.type && vc.type.startsWith('team_'))
@@ -75,9 +77,13 @@ function buildVCEmbed(vc, problems, participants = [], ended = false, individual
     color = themes[hash % themes.length];
   }
 
+  const authorIcon = getPlatformIconUrl('cf', null, client) || getBotAvatarUrl(client);
   const embed = new EmbedBuilder()
     .setColor(ended ? 0xFFD700 : color)
-    .setAuthor({ name: 'Codeforces Virtual Contest Simulation' })
+    .setAuthor({
+      name: 'Codeforces Virtual Contest Simulation',
+      ...(authorIcon ? { iconURL: authorIcon } : {})
+    })
     .setTitle(ended ? '🏆 Virtual Contest — Final Standings' : '⚡ Virtual Contest in Progress')
     .setTimestamp();
 
@@ -225,7 +231,8 @@ async function concludeVC(client, vcId, channelId, fallbackProblems = []) {
     problems,
     updatedParts,
     true,
-    individualSolves
+    individualSolves,
+    client
   );
   await channel.send({ content: '🏁 **Virtual Contest Ended!**', embeds: [embed] }).catch(() => {});
   return true;
@@ -318,7 +325,7 @@ async function handleVCJoinButton(interaction) {
   joinVC(vcId, joinerId, joinerUser.cf_handle, teamVal);
 
   const updatedParts = getVCParticipants(vcId);
-  const updatedEmbed = buildVCEmbed(vc, vc.problems || [], updatedParts, false);
+  const updatedEmbed = buildVCEmbed(vc, vc.problems || [], updatedParts, false, null, interaction.client);
 
   await interaction.message.edit({ embeds: [updatedEmbed] }).catch(() => {});
   return interaction.editReply({
@@ -435,7 +442,7 @@ module.exports = {
         });
       }
       const parts = getVCParticipants(vc.id);
-      const embed = buildVCEmbed(vc, vc.problems || [], parts, false);
+      const embed = buildVCEmbed(vc, vc.problems || [], parts, false, null, interaction.client);
       return interaction.reply({ embeds: [embed] });
     }
 
@@ -506,7 +513,9 @@ module.exports = {
         { id: vcId, ends_at: endsAt, started_at: nowSec, duration_sec: durationSec, difficulty: targetRating, type: dbType },
         problems,
         initialParts,
-        false
+        false,
+        null,
+        interaction.client
       );
 
       const joinBtn = new ButtonBuilder()

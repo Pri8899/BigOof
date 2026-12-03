@@ -10,7 +10,7 @@ const {
   respondRatingAutocomplete
 } = require('../utils/codeforces');
 const { getACSolvedIds, getACProblems } = require('../utils/atcoder');
-const { getPlatformEmojis } = require('../utils/emojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 const { errorEmbed } = require('../utils/embeds');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
@@ -23,8 +23,8 @@ module.exports = {
         .setDescription('Problem platform (default: Codeforces)')
         .setRequired(false)
         .addChoices(
-          { name: '🏆 Codeforces', value: 'cf' },
-          { name: '🎯 AtCoder',    value: 'ac' }
+          { name: 'Codeforces', value: 'cf' },
+          { name: 'AtCoder',    value: 'ac' }
         )
     )
     .addStringOption(opt =>
@@ -71,7 +71,7 @@ module.exports = {
 
     const user = getUser(userId);
     const userRatings = getRatings(userId);
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
     const botAvatarUrl = getBotAvatarUrl(interaction.client);
     const userAvatar = typeof interaction.user?.displayAvatarURL === 'function'
       ? interaction.user.displayAvatarURL({ size: 256 })
@@ -91,11 +91,12 @@ module.exports = {
         });
       }
 
+      const acAuthorIcon = getPlatformIconUrl('ac', emojis, interaction.client) || botAvatarUrl;
       const embed = new EmbedBuilder()
         .setColor(0x00BCD4)
         .setAuthor({
           name: 'AtCoder Practice Recommender',
-          ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+          ...(acAuthorIcon ? { iconURL: acAuthorIcon } : {})
         })
         .setDescription([
           `> ${emojis.ac} **Difficulty Window:** **\`${minR}\` ➔ \`${maxR}\`**`,
@@ -107,7 +108,7 @@ module.exports = {
 
       problems.forEach((p, i) => {
         embed.addFields({
-          name: `\`#${i + 1}\` ${p.name} · 🎯 **${p.rating}**`,
+          name: `\`#${i + 1}\` ${p.name} · ⭐ **${p.rating}**`,
           value: `> 🔗 [**Solve Task on AtCoder ↗️**](${p.url})\n> 🏟️ Contest: \`${String(p.contestId || '').toUpperCase()}\``,
           inline: false
         });
@@ -144,11 +145,12 @@ module.exports = {
       });
     }
 
+    const cfAuthorIcon = getPlatformIconUrl('cf', emojis, interaction.client) || botAvatarUrl;
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
       .setAuthor({
         name: 'Codeforces Practice Recommender',
-        ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        ...(cfAuthorIcon ? { iconURL: cfAuthorIcon } : {})
       })
       .setDescription([
         `> ${emojis.cf} **Rating Window:** **\`${minR}\` ➔ \`${maxR}\`**`,

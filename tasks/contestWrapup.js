@@ -12,6 +12,7 @@ const { chunkLines } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 
 /**
  * Resolves the writable wrapup/general target channel for a guild without falling back to unrelated channels.
@@ -222,7 +223,7 @@ async function analyzeContestForUsers(contestId, users) {
 function buildContestWrapupEmbed(
   contest,
   participantResults,
-  { calEmoji = null, botAvatarUrl = undefined } = {}
+  { calEmoji = null, botAvatarUrl = undefined, cfIconUrl = undefined } = {}
 ) {
   const sorted = [...participantResults].sort((a, b) => {
     if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
@@ -256,11 +257,12 @@ function buildContestWrapupEmbed(
     ? `> ${calEmoji} **Contest Date:** <t:${contest.startTimeSeconds}:D>`
     : null;
 
+  const authorIcon = cfIconUrl || botAvatarUrl;
   const embed = new EmbedBuilder()
     .setColor(0x1F8DD6)
     .setAuthor({
       name: 'Codeforces Contest Wrap-up · Morning Recap',
-      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      ...(authorIcon ? { iconURL: authorIcon } : {})
     })
     .setTitle(`🏆 ${contest.name} — Standings & Upsolve Radar`.slice(0, 256))
     .setDescription([
@@ -372,12 +374,14 @@ async function processContestWrapup(client, forceContestId = null, targetGuild =
           continue;
         }
 
-        const calEmoji = contest.startTimeSeconds
-          ? await getCalendarEmoji(client, contest.startTimeSeconds, getTimeZone())
-          : null;
+        const [calEmoji, platformLogos] = await Promise.all([
+          contest.startTimeSeconds ? getCalendarEmoji(client, contest.startTimeSeconds, getTimeZone()) : Promise.resolve(null),
+          getPlatformEmojis(guild, client)
+        ]);
         const embed = buildContestWrapupEmbed(contest, guildResults, {
           calEmoji,
-          botAvatarUrl: getBotAvatarUrl(client)
+          botAvatarUrl: getBotAvatarUrl(client),
+          cfIconUrl: getPlatformIconUrl('cf', platformLogos, client)
         });
         try {
           await channel.send({ embeds: [embed] });

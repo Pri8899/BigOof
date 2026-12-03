@@ -18,6 +18,7 @@ const { buildSubmissionEmbed } = require('../utils/embeds');
 const { resolveChannelChain } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 
 function extractACIndex(problemId) {
   const parts = String(problemId || '').split('_');
@@ -202,11 +203,16 @@ async function broadcastSubmission(client, user, sub, platform) {
   let sentAny = false;
   const sentChannels = new Set();
   const botAvatarUrl = getBotAvatarUrl(client);
+  let platformLogos = await getPlatformEmojis(null, client);
 
   for (const guild of client.guilds.cache.values()) {
     try {
       const member = guild.members.cache.get(user.discord_id) || await guild.members.fetch(user.discord_id).catch(() => null);
       if (!member) continue;
+
+      if (!getPlatformIconUrl(platform, platformLogos, client)) {
+        platformLogos = await getPlatformEmojis(guild, client);
+      }
 
       const targetChannel = await resolveChannelChain(
         client,
@@ -224,7 +230,12 @@ async function broadcastSubmission(client, user, sub, platform) {
         const avatarUrl = typeof member.displayAvatarURL === 'function'
           ? member.displayAvatarURL({ size: 256 })
           : undefined;
-        const embed = buildSubmissionEmbed(user, sub, platform, { avatarUrl, botAvatarUrl });
+        const embed = buildSubmissionEmbed(user, sub, platform, {
+          avatarUrl,
+          botAvatarUrl,
+          platformIconUrl: getPlatformIconUrl(platform, platformLogos, client),
+          platformLogos
+        });
         await targetChannel.send({ embeds: [embed] });
         sentAny = true;
       }

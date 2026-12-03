@@ -11,6 +11,8 @@ const {
 } = require('../database/db');
 const { getCFStatus } = require('../utils/codeforces');
 const { chunkLines } = require('../utils/envHelper');
+const { getPlatformIconUrl } = require('../utils/emojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 const matchLockPromises = new Map();
 let isPollTickRunning = false;
@@ -320,10 +322,11 @@ function formatGridProblemLine(p, idx, match, participants) {
   return `> \`[${idx + 1}]\` ⚡ **${basePts} pts** · ${link} — 1st AC: <@${lock.discord_id}> (+${basePts}) · 🟡 Rival: **${droppedPts} pts**`;
 }
 
-function buildVSMatchEmbed(match, participants) {
+function buildVSMatchEmbed(match, participants, client = null) {
   const isGrid = match.mode !== 'classic';
   const divLabels = { div1: 'Div. 1', div2: 'Div. 2', div3: 'Div. 3', div4: 'Div. 4' };
   const sorted = [...participants].sort((a, b) => b.score - a.score);
+  const authorIcon = getPlatformIconUrl('cf', null, client) || getBotAvatarUrl(client);
 
   if (isGrid && match.problems && match.problems.length >= 9) {
     const totalBoardPoints = match.problems.reduce((sum, pr) => sum + (pr.points || 100), 0);
@@ -348,7 +351,10 @@ function buildVSMatchEmbed(match, participants) {
 
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
-      .setAuthor({ name: 'Codeforces Duel Arena · Battle Grid' })
+      .setAuthor({
+        name: 'Codeforces Duel Arena · Battle Grid',
+        ...(authorIcon ? { iconURL: authorIcon } : {})
+      })
       .setTitle(`⚔️ 3x3 Grid Battle Active · ID \`${match.id}\``)
       .setDescription([
         `> 🏅 **Target Rating:** **${match.rating}**`,
@@ -395,7 +401,10 @@ function buildVSMatchEmbed(match, participants) {
 
   const embed = new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setAuthor({ name: 'Codeforces Duel Arena · Classic Race' })
+    .setAuthor({
+      name: 'Codeforces Duel Arena · Classic Race',
+      ...(authorIcon ? { iconURL: authorIcon } : {})
+    })
     .setTitle(`⚡ Versus Race Active · ID \`${match.id}\``)
     .setDescription([
       `> 🏅 **Target Rating:** **${match.rating}**`,
@@ -492,7 +501,7 @@ async function findMatchMessage(client, channel, matchId) {
 }
 
 async function refreshMatchEmbed(client, channel, match, participants) {
-  const embed = buildVSMatchEmbed(match, participants);
+  const embed = buildVSMatchEmbed(match, participants, client);
   const components = buildVSMatchComponents(match, participants);
   const matchMsg = await findMatchMessage(client, channel, match.id);
   if (matchMsg) {
@@ -531,12 +540,13 @@ async function concludeMatch(client, channel, match, participants, reason) {
     return `${medal} <@${p.discord_id}> (\`${p.cf_handle}\`): **${p.score} pts** (${solveCount}/${match.problems.length} solved)`;
   });
 
-  const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(client);
+  const botAvatarUrl = getBotAvatarUrl(client);
+  const authorIcon = getPlatformIconUrl('cf', null, client) || botAvatarUrl;
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
     .setAuthor({
       name: isGrid ? 'Codeforces Battle Grid · Match Over' : 'Codeforces Duel Arena · Match Over',
-      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      ...(authorIcon ? { iconURL: authorIcon } : {})
     })
     .setTitle(isGrid ? `🏆 Grid Battle Concluded · ID \`${match.id}\`` : `🏆 Versus Race Concluded · ID \`${match.id}\``)
     .setDescription([

@@ -2,8 +2,9 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getUser, getRatingHistory } = require('../database/db');
 const { errorEmbed, resolveTargetMeta } = require('../utils/embeds');
-const { getPlatformEmojis, PLATFORM_INFO } = require('../utils/emojis');
+const { getPlatformEmojis, getPlatformIconUrl, PLATFORM_INFO } = require('../utils/emojis');
 const { getTimeZone, getLocalParts } = require('../utils/time');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 const PLATFORM_COLORS = { cf: '#1F8DD6', ac: '#E74C3C', toph: '#7B2FBE' };
 
@@ -16,9 +17,9 @@ module.exports = {
         .setDescription('Which platform to graph')
         .setRequired(true)
         .addChoices(
-          { name: '🏆 Codeforces', value: 'cf' },
-          { name: '🎯 AtCoder', value: 'ac' },
-          { name: '⚡ Toph', value: 'toph' }
+          { name: 'Codeforces', value: 'cf' },
+          { name: 'AtCoder', value: 'ac' },
+          { name: 'Toph', value: 'toph' }
         )
     )
     .addUserOption(opt =>
@@ -105,15 +106,16 @@ module.exports = {
     const sign = diff >= 0 ? `+${diff}` : `${diff}`;
 
     const embedColor = parseInt(PLATFORM_COLORS[platform].replace('#', ''), 16);
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
     const platformEmoji = platform === 'cf' ? emojis.cf : platform === 'ac' ? emojis.ac : (emojis.toph || '🟣');
+    const platformIconUrl = getPlatformIconUrl(platform, emojis, interaction.client);
+    const botAvatarUrl = getBotAvatarUrl(interaction.client);
 
-    const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const embed = new EmbedBuilder()
       .setColor(embedColor)
       .setAuthor({
         name: `${platName} Career Rating Trajectory`,
-        ...(avatarUrl ? { iconURL: avatarUrl } : {})
+        ...(platformIconUrl ? { iconURL: platformIconUrl } : (avatarUrl ? { iconURL: avatarUrl } : {}))
       })
       .setDescription([
         `> 👤 **Member:** <@${userId}> (\`${displayName}\`)`,
@@ -135,6 +137,7 @@ module.exports = {
       })
       .setTimestamp();
 
+    if (avatarUrl) embed.setThumbnail(avatarUrl);
     return interaction.editReply({ embeds: [embed] });
   }
 };

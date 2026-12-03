@@ -2,7 +2,7 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { getUser, getRatings } = require('../database/db');
 const { getCFStatus, getCFProblems, extractSolvedIds } = require('../utils/codeforces');
-const { getPlatformEmojis } = require('../utils/emojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 const RPG_CLASSES = {
@@ -244,11 +244,13 @@ async function handleSkillsTrainButton(interaction) {
   }
 
   const botAvatarUrl = getBotAvatarUrl(interaction.client);
+  const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
+  const cfIconUrl = getPlatformIconUrl('cf', emojis, interaction.client) || botAvatarUrl;
   const embed = new EmbedBuilder()
     .setColor(0x7C4DFF)
     .setAuthor({
       name: `Weakest-Topic Coach · ${weakClass.name}`,
-      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      ...(cfIconUrl ? { iconURL: cfIconUrl } : {})
     })
     .setTitle(`🎯 Train ${weakClass.name} (Level ${weakInfo.level})`)
     .setDescription([
@@ -314,7 +316,7 @@ module.exports = {
       totalSolvesCount,
       weakestKey
     } = analyzeCFSkillsFromSubs(subs);
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
     const encodedHandle = encodeURIComponent(dbUser.cf_handle);
 
     const botAvatarUrl = getBotAvatarUrl(interaction.client);

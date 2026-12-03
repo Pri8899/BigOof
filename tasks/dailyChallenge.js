@@ -16,6 +16,7 @@ const { resolveChannelChain, getGuildTargetChannels, replaceChannelBotMessage } 
 const { getTimeZone, getLocalParts, zonedDateTimeToUnix } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getBotAvatarUrl, formatExecMetrics } = require('../utils/uiEmojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 
 let isFirstBloodRunning = false;
 
@@ -131,14 +132,18 @@ async function postDailySuggestions(client, targetDate = null) {
     setDailyProblems(todayDateStr, p1?.id || null, p2?.id || null, p3?.id || null, p4?.id || null, p5?.id || null);
   }
 
-  const dateCalEmoji = await getCalendarEmoji(client, activeDate, TZ);
+  const [dateCalEmoji, platformLogos] = await Promise.all([
+    getCalendarEmoji(client, activeDate, TZ),
+    getPlatformEmojis(null, client)
+  ]);
   const botAvatarUrl = getBotAvatarUrl(client);
+  const cfIconUrl = getPlatformIconUrl('cf', platformLogos, client) || botAvatarUrl;
 
   const cfEmbed = new EmbedBuilder()
     .setColor(0x7C4DFF)
     .setAuthor({
       name: 'Codeforces Daily Arena',
-      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+      ...(cfIconUrl ? { iconURL: cfIconUrl } : {})
     })
     .setTitle(`🎯 Daily Coding Quests — ${todayDisplay}`)
     .setDescription(

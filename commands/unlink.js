@@ -21,7 +21,7 @@ module.exports = {
     const platform = interaction.options.getString('platform');
     const userId = interaction.user.id;
     const info = PLATFORM_INFO[platform];
-    const guildEmojis = await getPlatformEmojis(interaction.guild);
+    const guildEmojis = await getPlatformEmojis(interaction.guild, interaction.client);
     const platformEmoji = guildEmojis[platform] || info.fallbackEmoji;
 
     const user = getUser(userId);

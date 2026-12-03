@@ -102,7 +102,7 @@ module.exports = {
       duration_min: duration,
       problems_count: problems,
       mode
-    }, participants);
+    }, participants, interaction.client);
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`vs-join_${matchId}`).setLabel('⚔️ Join Match').setStyle(ButtonStyle.Success),

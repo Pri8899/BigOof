@@ -86,7 +86,7 @@ module.exports = {
     const streaks = getAllStreaks();
     const rows = computeLeaderboard(serverUsers, ratings, streaks);
     const { getBotAvatarUrl } = require('../utils/uiEmojis');
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
 
     const embed = buildDashboardEmbed(rows, streaks, emojis, {
       botAvatarUrl: getBotAvatarUrl(interaction.client)

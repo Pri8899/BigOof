@@ -9,6 +9,8 @@ const {
 } = require('../tasks/contestWrapup');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getTimeZone } = require('../utils/time');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 let cachedFinishedContests = [];
 let lastFinishedFetch = 0;
@@ -105,13 +107,16 @@ module.exports = {
       });
     }
 
-    const { getBotAvatarUrl } = require('../utils/uiEmojis');
-    const calEmoji = targetContest.startTimeSeconds
-      ? await getCalendarEmoji(interaction.client, targetContest.startTimeSeconds, getTimeZone())
-      : null;
+    const [calEmoji, platformLogos] = await Promise.all([
+      targetContest.startTimeSeconds
+        ? getCalendarEmoji(interaction.client, targetContest.startTimeSeconds, getTimeZone())
+        : Promise.resolve(null),
+      getPlatformEmojis(interaction.guild, interaction.client)
+    ]);
     const embed = buildContestWrapupEmbed(targetContest, memberResults, {
       calEmoji,
-      botAvatarUrl: getBotAvatarUrl(interaction.client)
+      botAvatarUrl: getBotAvatarUrl(interaction.client),
+      cfIconUrl: getPlatformIconUrl('cf', platformLogos, interaction.client)
     });
 
     if (shouldBroadcast) {

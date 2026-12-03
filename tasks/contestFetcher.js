@@ -36,6 +36,7 @@ const { getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/e
 const { getTimeZone } = require('../utils/time');
 const { getCalendarEmoji, getCalendarEmojisForDates } = require('../utils/calendarEmoji');
 const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
 
 let isRefreshing = false;
 let isCheckingReminders = false;
@@ -261,6 +262,8 @@ async function checkAndSendContestReminders(client) {
 
     const now = Math.floor(Date.now() / 1000);
     const TZ = getTimeZone();
+    const botAvatarUrl = getBotAvatarUrl(client);
+    const platformLogos = await getPlatformEmojis(targets[0]?.channel?.guild || null, client);
 
     for (const contest of contests) {
       const timeLeft = contest.start_time - now;
@@ -273,8 +276,12 @@ async function checkAndSendContestReminders(client) {
 
       const label = is1h ? 'Starting in ~1 hour!' : 'Starting within 24 hours!';
       const calEmoji = await getCalendarEmoji(client, contest.start_time, TZ);
-      const botAvatarUrl = getBotAvatarUrl(client);
-      const embed = buildContestEmbed(contest, label, { calEmoji, botAvatarUrl });
+      const embed = buildContestEmbed(contest, label, {
+        calEmoji,
+        botAvatarUrl,
+        platformIconUrl: getPlatformIconUrl(contest.platform, platformLogos, client),
+        platformLogos
+      });
       const alertHeader = is1h
         ? `🚨 **1-Hour Contest Reminder:** **${contest.name}** starts soon!`
         : `${calEmoji} **24-Hour Contest Reminder:** **${contest.name}** starts tomorrow!`;
@@ -346,7 +353,6 @@ async function postContestSummary(client, specificGuildId = null) {
     const targets = await getRadarTargets(client, specificGuildId);
     if (targets.length === 0) return;
 
-    const { getPlatformEmojis } = require('../utils/emojis');
     const TZ = getTimeZone();
     const nowDate = new Date();
     const nowSec = Math.floor(nowDate.getTime() / 1000);
@@ -362,7 +368,7 @@ async function postContestSummary(client, specificGuildId = null) {
 
     for (const { guild_id, channel } of targets) {
       try {
-        const emojis = await getPlatformEmojis(channel.guild);
+        const emojis = await getPlatformEmojis(channel.guild, client);
         const embed = buildContestListEmbed(
           contests,
           'all',
@@ -371,7 +377,7 @@ async function postContestSummary(client, specificGuildId = null) {
           { todayCal, dateEmojis, todayLabel, botAvatarUrl, ui }
         );
 
-        // Preserve still-upcoming or ongoing reminders so they sit below the refreshed radar overview and drop once over
+        // Preserve still-upcoming or ongoing reminders cleanly with circular platform logos & zero stale bars
         const activeReminders = [];
         const seenUrls = new Set();
         try {
@@ -386,23 +392,41 @@ async function postContestSummary(client, specificGuildId = null) {
             if (seenUrls.has(dedupKey)) continue;
             seenUrls.add(dedupKey);
 
-            // Upgrade preserved reminder icons to the contest's actual date calendar emoji
+            // Upgrade preserved reminder cards to current date calendar emoji + circular platform logo
             const dbContest = e.url ? getContestByUrl(e.url) : null;
             const tsMatch = e.description?.match(/<t:(\d+):[FR]>/);
             const startTs = dbContest?.start_time || (tsMatch ? parseInt(tsMatch[1], 10) : 0);
             const calEmoji = startTs ? await getCalendarEmoji(client, startTs, TZ) : null;
+            const is1hRem = m.content?.includes('1-Hour Contest Reminder:') || e.footer?.text?.includes('1 hour');
+            const remLabel = is1hRem ? 'Starting in ~1 hour!' : 'Starting within 24 hours!';
 
             let updatedContent = m.content;
-            const updatedEmbeds = m.embeds.map(emb => {
-              const json = typeof emb.toJSON === 'function' ? emb.toJSON() : { ...emb };
-              if (calEmoji && json.description) {
-                json.description = json.description.replace(
-                  /^> [^\s]+\s+\*\*Starts At:\*\*/m,
-                  `> ${calEmoji} **Starts At:**`
-                );
-              }
-              return json;
-            });
+            const updatedEmbeds = dbContest
+              ? [buildContestEmbed(dbContest, remLabel, {
+                  calEmoji: calEmoji || '🕒',
+                  botAvatarUrl,
+                  platformIconUrl: getPlatformIconUrl(dbContest.platform, emojis, client),
+                  platformLogos: emojis
+                }).toJSON()]
+              : m.embeds.map(emb => {
+                  const json = typeof emb.toJSON === 'function' ? emb.toJSON() : { ...emb };
+                  if (json.author?.name) {
+                    const cleanPlat = json.author.name.replace(/^[🏆🎯⚡🌟\s]+/u, '').trim() || json.author.name;
+                    json.author.name = cleanPlat;
+                    const platIcon = getPlatformIconUrl(cleanPlat, emojis, client) || botAvatarUrl;
+                    if (platIcon) json.author.icon_url = platIcon;
+                  }
+                  if (json.description) {
+                    const cleanDescLines = json.description
+                      .split('\n')
+                      .filter(line => !/^[━─]{3,}$/.test(line.trim()))
+                      .map(line => (calEmoji && /^> [^\s]+\s+\*\*Starts At:\*\*/.test(line))
+                        ? line.replace(/^> [^\s]+\s+\*\*Starts At:\*\*/, `> ${calEmoji} **Starts At:**`)
+                        : line);
+                    json.description = cleanDescLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+                  }
+                  return json;
+                });
             if (calEmoji && updatedContent?.includes('24-Hour Contest Reminder:')) {
               updatedContent = updatedContent.replace(
                 /^[^\s]+\s+\*\*24-Hour Contest Reminder:\*\*/,
@@ -494,6 +518,7 @@ async function sendDuePersonalContestDMs(client) {
 
     const TZ = getTimeZone();
     const botAvatarUrl = getBotAvatarUrl(client);
+    const platformLogos = await getPlatformEmojis(null, client);
 
     for (const item of due) {
       const { contest, discord_id } = item;
@@ -506,7 +531,12 @@ async function sendDuePersonalContestDMs(client) {
 
         const minsLeft = Math.max(1, Math.round((contest.start_time - nowSec) / 60));
         const calEmoji = await getCalendarEmoji(client, contest.start_time, TZ);
-        const embed = buildContestEmbed(contest, `Personal Alert · Starts in ~${minsLeft}m!`, { calEmoji, botAvatarUrl });
+        const embed = buildContestEmbed(contest, `Personal Alert · Starts in ~${minsLeft}m!`, {
+          calEmoji,
+          botAvatarUrl,
+          platformIconUrl: getPlatformIconUrl(contest.platform, platformLogos, client),
+          platformLogos
+        });
         await user.send({
           content: `🔔 **Contest Reminder:** **${contest.name}** starts <t:${contest.start_time}:R>!`,
           embeds: [embed]

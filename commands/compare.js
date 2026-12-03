@@ -4,6 +4,7 @@ const { getUser, getStreak, getHeadToHeadVersus } = require('../database/db');
 const { getCFUser } = require('../utils/codeforces');
 const { buildCompareEmbed, errorEmbed, resolveTargetMeta } = require('../utils/embeds');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getPlatformEmojis } = require('../utils/emojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -154,6 +155,7 @@ module.exports = {
 
     const streak1 = discordId1 ? (getStreak(discordId1, 'cf')?.current_streak || 0) : null;
     const streak2 = discordId2 ? (getStreak(discordId2, 'cf')?.current_streak || 0) : null;
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
 
     const embed = buildCompareEmbed({
       name1, name2,
@@ -168,7 +170,8 @@ module.exports = {
       h2h,
       streak1,
       streak2,
-      botAvatarUrl: fallbackIcon
+      botAvatarUrl: fallbackIcon,
+      cfEmoji: emojis.cf
     });
 
     return interaction.editReply({ embeds: [embed] });

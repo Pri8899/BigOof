@@ -5,6 +5,7 @@ const { detectLanguage } = require('./github');
 const { resolveCalendarDateKey } = require('./calendarEmoji');
 const { getTimeZone } = require('./time');
 const { resolveUiEmojis, formatExecMetrics } = require('./uiEmojis');
+const { getPlatformIconUrl } = require('./emojis');
 
 const STREAK_ROLES = [
   { name: '☄️ 2+ Year Streak',  min: 730, color: 0xFF0055, badge: '☄️' },
@@ -44,11 +45,11 @@ const COLORS = {
   default:    0x5865F2
 };
 
-const PLATFORM_BADGE = {
-  Codeforces: '🏆 Codeforces',
-  AtCoder:    '🎯 AtCoder',
-  Toph:       '⚡ Toph',
-  Custom:     '🌟 Custom Contest'
+const PLATFORM_NAME = {
+  Codeforces: 'Codeforces',
+  AtCoder:    'AtCoder',
+  Toph:       'Toph',
+  Custom:     'Custom Contest'
 };
 
 function getCFRankColor(rating) {
@@ -122,7 +123,7 @@ function errorEmbed(title, description, { botAvatarUrl = undefined } = {}) {
 function buildContestEmbed(
   contest,
   timeUntilLabel = 'Starting Soon!',
-  { calEmoji = '🕒', botAvatarUrl = undefined } = {}
+  { calEmoji = '🕒', botAvatarUrl = undefined, platformIconUrl = undefined, platformLogos = null } = {}
 ) {
   const startTime = contest.startTime ?? contest.start_time;
   const durSec = contest.durationSec ?? contest.duration_sec;
@@ -138,8 +139,12 @@ function buildContestEmbed(
   if (!durationStr.trim()) durationStr = 'TBD';
 
   const color = COLORS[platform] ?? COLORS.default;
-  const authorOpts = { name: PLATFORM_BADGE[platform] ?? platform, url };
-  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
+  const iconUrl = platformIconUrl || getPlatformIconUrl(platform, platformLogos) || botAvatarUrl;
+  const authorOpts = {
+    name: PLATFORM_NAME[platform] ?? platform,
+    ...(iconUrl ? { iconURL: iconUrl } : {}),
+    ...(url ? { url } : {})
+  };
 
   return new EmbedBuilder()
     .setColor(color)
@@ -315,7 +320,8 @@ function buildDashboardEmbed(
       if (row.cf_linked) {
         const name = escapeMd(row.cf_handle || row.username);
         const rank = cfRankLabel(row.cf_rating || 0);
-        const rating = row.cf_rating > 0 ? `⭐ **${row.cf_rating}** (${rank})` : '⭐ *Unrated*';
+        const cfIcon = emojis.cf || '⭐';
+        const rating = row.cf_rating > 0 ? `${cfIcon} **${row.cf_rating}** (${rank})` : `${cfIcon} *Unrated*`;
         const solves = `\`${(row.cf_solved || 0).toLocaleString()} solved\``;
         const streak = getStreakBadge(streakMap[row.discord_id]?.cf ?? row.cf_streak ?? 0, true);
         return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${streak}` : ''}`;
@@ -324,7 +330,7 @@ function buildDashboardEmbed(
       const useAc = row.ac_linked && (row.ac_rating >= row.toph_rating || !row.toph_linked);
       const platKey = useAc ? 'ac' : 'toph';
       const platName = useAc ? 'AtCoder' : 'Toph';
-      const icon = useAc ? '🎯' : '⚡';
+      const icon = (useAc ? emojis.ac : emojis.toph) || (useAc ? '🔴' : '🟣');
       const rawRating = useAc ? row.ac_rating : row.toph_rating;
       const rankTitle = useAc ? row.ac_rank : row.toph_rank;
       const rawSolved = useAc ? row.ac_solved : row.toph_solved;
@@ -491,7 +497,7 @@ function buildSubmissionEmbed(
   user,
   problem,
   platform,
-  { avatarUrl = undefined, botAvatarUrl = undefined } = {}
+  { avatarUrl = undefined, botAvatarUrl = undefined, platformIconUrl = undefined, platformLogos = null } = {}
 ) {
   const isCF = platform === 'cf';
   const isAC = platform === 'ac';
@@ -543,10 +549,11 @@ function buildSubmissionEmbed(
     ? `**<@${user.discord_id}>** submitted an **Accepted ICPC** solution! 🏆`
     : `**<@${user.discord_id}>** submitted an **Accepted** solution!`;
   const thumbUrl = avatarUrl || botAvatarUrl || undefined;
+  const platIconUrl = platformIconUrl || getPlatformIconUrl(platform, platformLogos) || botAvatarUrl;
 
   const embed = new EmbedBuilder()
     .setColor(isICPC ? COLORS.Custom : COLORS.Success)
-    .setAuthor({ name: authorTitle, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
+    .setAuthor({ name: authorTitle, ...(platIconUrl ? { iconURL: platIconUrl } : {}) })
     .setTitle(headline.slice(0, 256))
     .setDescription(
       `${intro}\n\n` +
@@ -648,7 +655,8 @@ function buildCompareEmbed(opts) {
     solvedSet1Size, solvedSet2Size,
     commonCount, unique1, unique2,
     h2h, streak1, streak2,
-    botAvatarUrl = undefined
+    botAvatarUrl = undefined,
+    cfEmoji = null
   } = opts;
 
   const r1 = cfData1.rating || 0;
@@ -675,7 +683,7 @@ function buildCompareEmbed(opts) {
     .setDescription(`**${name1}** (\`${cfHandle1}\`)  **VS**  **${name2}** (\`${cfHandle2}\`)`)
     .addFields(
       {
-        name: '🏆 Codeforces Rating & Rank',
+        name: `${cfEmoji || '🏆'} Codeforces Rating & Rank`,
         value: [
           `> **${name1}**: **\`${r1}\`** (${cfData1.rank_title})${crown1}`,
           `> **${name2}**: **\`${r2}\`** (${cfData2.rank_title})${crown2}`,

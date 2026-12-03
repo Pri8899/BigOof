@@ -35,7 +35,7 @@ module.exports = {
     upsertUser(userId, username);
 
     const info = PLATFORM_INFO[platform];
-    const emojis = await getPlatformEmojis(interaction.guild);
+    const emojis = await getPlatformEmojis(interaction.guild, interaction.client);
     const platformEmoji = emojis[platform] || info.fallbackEmoji;
 
     let valid = false;
