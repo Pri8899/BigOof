@@ -2,6 +2,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUpcomingContests, getConfig } = require('../database/db');
 const { buildContestListEmbed } = require('../utils/embeds');
+const { buildContestRadarComponents } = require('../tasks/contestFetcher');
 const { getPlatformEmojis } = require('../utils/emojis');
 const { getCalendarEmoji, getCalendarEmojisForDates } = require('../utils/calendarEmoji');
 const { getTimeZone } = require('../utils/time');
@@ -53,6 +54,10 @@ module.exports = {
       botAvatarUrl: getBotAvatarUrl(interaction.client),
       ui
     });
-    return interaction.editReply({ embeds: [embed] });
+    const filteredForMenu = platform === 'all'
+      ? contests
+      : contests.filter(c => String(c.platform || '').toLowerCase().startsWith(platform.toLowerCase()));
+    const components = buildContestRadarComponents(filteredForMenu);
+    return interaction.editReply({ embeds: [embed], components });
   }
 };

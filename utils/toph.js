@@ -31,6 +31,9 @@ async function getTophContests(throwOnError = false) {
   try {
     const res = await tophGet('https://toph.co/contests', { timeout: 15000 }, 2);
     const html = String(res.data || '');
+    if (!html || (!/toph/i.test(html) && !/contest/i.test(html))) {
+      throw new Error('Unexpected HTML response from toph.co/contests');
+    }
     const now = Math.floor(Date.now() / 1000);
     const contests = [];
     const seenIds = new Set();

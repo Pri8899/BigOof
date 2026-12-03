@@ -63,6 +63,21 @@ function ensureSchema(instance) {
       expires_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS contest_user_subscriptions (
+      contest_id TEXT NOT NULL,
+      discord_id TEXT NOT NULL,
+      dm_sent    INTEGER DEFAULT 0,
+      created_at INTEGER DEFAULT (strftime('%s','now')),
+      PRIMARY KEY (contest_id, discord_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_contest_prefs (
+      discord_id   TEXT PRIMARY KEY,
+      platforms    TEXT DEFAULT '[]',
+      lead_minutes INTEGER DEFAULT 15,
+      dm_enabled   INTEGER DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS guild_config (
       guild_id TEXT NOT NULL DEFAULT 'global',
       key      TEXT NOT NULL,
@@ -448,6 +463,8 @@ const purgeUser = makeTransaction((discordId) => {
   db.prepare('DELETE FROM virtual_contests WHERE started_by = ? AND ended = 0').run(discordId);
   db.prepare('DELETE FROM processed_submissions WHERE id LIKE ?').run(`%_prob_${discordId}_%`);
   db.prepare('DELETE FROM study_ticks WHERE discord_id = ?').run(discordId);
+  db.prepare('DELETE FROM contest_user_subscriptions WHERE discord_id = ?').run(discordId);
+  db.prepare('DELETE FROM user_contest_prefs WHERE discord_id = ?').run(discordId);
   db.prepare('DELETE FROM ratings WHERE discord_id = ?').run(discordId);
   db.prepare('DELETE FROM last_submissions WHERE discord_id = ?').run(discordId);
   db.prepare('DELETE FROM streaks WHERE discord_id = ?').run(discordId);
@@ -581,6 +598,156 @@ function deleteContestReminderMessagesByChannel(channelId) {
 function getContestByUrl(url) {
   if (!url) return null;
   return db.prepare('SELECT * FROM notified_contests WHERE url = ? LIMIT 1').get(url);
+}
+
+function getContestById(contestId) {
+  if (!contestId) return null;
+  return db.prepare('SELECT * FROM notified_contests WHERE contest_id = ?').get(String(contestId));
+}
+
+function toggleContestSubscription(contestId, discordId) {
+  const cId = String(contestId);
+  const uId = String(discordId);
+  const existing = db.prepare(
+    'SELECT dm_sent FROM contest_user_subscriptions WHERE contest_id = ? AND discord_id = ?'
+  ).get(cId, uId);
+  if (existing) {
+    db.prepare('DELETE FROM contest_user_subscriptions WHERE contest_id = ? AND discord_id = ?').run(cId, uId);
+    return { subscribed: false };
+  }
+  db.prepare(
+    'INSERT INTO contest_user_subscriptions (contest_id, discord_id, dm_sent) VALUES (?, ?, 0)'
+  ).run(cId, uId);
+  return { subscribed: true };
+}
+
+function getUserContestSubscriptions(discordId) {
+  const now = Math.floor(Date.now() / 1000);
+  return db.prepare(`
+    SELECT c.*, s.dm_sent, s.created_at
+    FROM contest_user_subscriptions s
+    JOIN notified_contests c ON c.contest_id = s.contest_id
+    WHERE s.discord_id = ? AND c.start_time IS NOT NULL AND c.start_time > ?
+    ORDER BY c.start_time ASC
+  `).all(String(discordId), now - 300);
+}
+
+function clearUserContestSubscriptions(discordId) {
+  db.prepare('DELETE FROM contest_user_subscriptions WHERE discord_id = ?').run(String(discordId));
+}
+
+function getUserContestPrefs(discordId) {
+  const row = db.prepare('SELECT * FROM user_contest_prefs WHERE discord_id = ?').get(String(discordId));
+  if (!row) {
+    return { discord_id: String(discordId), platforms: [], lead_minutes: 15, dm_enabled: 0 };
+  }
+  let platforms = [];
+  try { platforms = JSON.parse(row.platforms || '[]'); } catch { platforms = []; }
+  return {
+    discord_id: row.discord_id,
+    platforms: Array.isArray(platforms) ? platforms : [],
+    lead_minutes: Number(row.lead_minutes) || 15,
+    dm_enabled: Number(row.dm_enabled) ? 1 : 0
+  };
+}
+
+function setUserContestPrefs(discordId, { platforms = [], leadMinutes = 15, dmEnabled = true } = {}) {
+  db.prepare(`
+    INSERT INTO user_contest_prefs (discord_id, platforms, lead_minutes, dm_enabled)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(discord_id) DO UPDATE SET
+      platforms    = excluded.platforms,
+      lead_minutes = excluded.lead_minutes,
+      dm_enabled   = excluded.dm_enabled
+  `).run(String(discordId), JSON.stringify(platforms), Number(leadMinutes) || 15, dmEnabled ? 1 : 0);
+}
+
+function getPendingPersonalContestDMs(nowSec = Math.floor(Date.now() / 1000)) {
+  const upcoming = db.prepare(`
+    SELECT * FROM notified_contests
+    WHERE start_time IS NOT NULL AND start_time > ? AND start_time <= ?
+    ORDER BY start_time ASC
+  `).all(nowSec, nowSec + 3660);
+
+  if (upcoming.length === 0) return [];
+
+  const prefsRows = db.prepare('SELECT * FROM user_contest_prefs').all();
+  const prefsByUser = new Map();
+  const autoUsers = [];
+  for (const r of prefsRows) {
+    let platforms = [];
+    try { platforms = JSON.parse(r.platforms || '[]'); } catch { platforms = []; }
+    const pref = {
+      discord_id: r.discord_id,
+      platforms: Array.isArray(platforms) ? platforms : [],
+      lead_minutes: Math.max(5, Math.min(60, Number(r.lead_minutes) || 15)),
+      dm_enabled: Number(r.dm_enabled) ? 1 : 0
+    };
+    prefsByUser.set(r.discord_id, pref);
+    if (pref.dm_enabled && pref.platforms.length > 0) autoUsers.push(pref);
+  }
+
+  const subRows = db.prepare(`
+    SELECT contest_id, discord_id, dm_sent
+    FROM contest_user_subscriptions
+  `).all();
+  const subByKey = new Map();
+  for (const s of subRows) {
+    subByKey.set(`${s.contest_id}:${s.discord_id}`, s);
+  }
+
+  const due = [];
+  const dedup = new Set();
+
+  for (const contest of upcoming) {
+    const timeLeft = contest.start_time - nowSec;
+
+    // 1. Explicit per-contest subscriptions
+    for (const s of subRows) {
+      if (s.contest_id !== contest.contest_id || s.dm_sent) continue;
+      const leadSec = (prefsByUser.get(s.discord_id)?.lead_minutes || 15) * 60;
+      if (timeLeft <= leadSec) {
+        const k = `${contest.contest_id}:${s.discord_id}`;
+        if (!dedup.has(k)) {
+          dedup.add(k);
+          due.push({ contest, discord_id: s.discord_id, leadMinutes: Math.round(leadSec / 60) });
+        }
+      }
+    }
+
+    // 2. Platform-wide auto-reminders
+    for (const pref of autoUsers) {
+      if (!pref.platforms.includes(contest.platform)) continue;
+      if (timeLeft <= pref.lead_minutes * 60) {
+        const k = `${contest.contest_id}:${pref.discord_id}`;
+        const existingSub = subByKey.get(k);
+        if (existingSub?.dm_sent) continue;
+        if (!dedup.has(k)) {
+          dedup.add(k);
+          due.push({ contest, discord_id: pref.discord_id, leadMinutes: pref.lead_minutes });
+        }
+      }
+    }
+  }
+
+  return due;
+}
+
+function markContestUserDmSent(contestId, discordId) {
+  db.prepare(`
+    INSERT INTO contest_user_subscriptions (contest_id, discord_id, dm_sent)
+    VALUES (?, ?, 1)
+    ON CONFLICT(contest_id, discord_id) DO UPDATE SET dm_sent = 1
+  `).run(String(contestId), String(discordId));
+}
+
+function pruneOldContestSubscriptions(cutoffSec = Math.floor(Date.now() / 1000) - 7200) {
+  db.prepare(`
+    DELETE FROM contest_user_subscriptions
+    WHERE contest_id IN (
+      SELECT contest_id FROM notified_contests WHERE start_time IS NOT NULL AND start_time < ?
+    )
+  `).run(cutoffSec);
 }
 
 // ─── Rating History Helpers ──────────────────────────────────
@@ -901,6 +1068,112 @@ function getHeadToHeadVersus(discordId1, discordId2) {
   }
 }
 
+function getGuildArenaStats(guildId) {
+  const gId = String(guildId);
+  const statsMap = new Map();
+  const ensurePlayer = (discordId, cfHandle) => {
+    if (!statsMap.has(discordId)) {
+      statsMap.set(discordId, {
+        discord_id: discordId,
+        cf_handle: cfHandle || 'Coder',
+        wins: 0,
+        losses: 0,
+        ties: 0,
+        duels: 0,
+        firstBloods: 0,
+        totalPoints: 0,
+        vcPodiums: 0,
+        vcSolves: 0,
+        vcCount: 0
+      });
+    }
+    const entry = statsMap.get(discordId);
+    if (cfHandle && entry.cf_handle === 'Coder') entry.cf_handle = cfHandle;
+    return entry;
+  };
+
+  // 1. Aggregate concluded /vs duels & Battle Grids
+  const matches = db.prepare(`
+    SELECT id, mode, rating, ends_at
+    FROM vs_matches
+    WHERE guild_id = ? AND status = 'concluded'
+    ORDER BY COALESCE(ends_at, 0) DESC
+  `).all(gId);
+
+  const recentMatches = [];
+  for (const m of matches) {
+    const parts = getVSParticipants(m.id);
+    if (parts.length === 0) continue;
+
+    const maxScore = Math.max(...parts.map(p => p.score || 0));
+    const winners = maxScore > 0 ? parts.filter(p => (p.score || 0) === maxScore) : [];
+    const isTie = winners.length > 1;
+
+    for (const p of parts) {
+      const st = ensurePlayer(p.discord_id, p.cf_handle);
+      st.duels++;
+      st.totalPoints += (p.score || 0);
+      st.firstBloods += Object.values(p.solves || {}).filter(s => s && s.isFirst).length;
+      if (maxScore > 0) {
+        if ((p.score || 0) === maxScore) {
+          if (isTie) st.ties++;
+          else st.wins++;
+        } else {
+          st.losses++;
+        }
+      }
+    }
+
+    if (recentMatches.length < 5) {
+      recentMatches.push({
+        id: m.id,
+        mode: m.mode || 'grid',
+        rating: m.rating,
+        ends_at: m.ends_at,
+        winners: winners.map(w => ({ discord_id: w.discord_id, cf_handle: w.cf_handle, score: w.score })),
+        participantCount: parts.length
+      });
+    }
+  }
+
+  // 2. Aggregate ended /vc Virtual Contests
+  const vcs = db.prepare(`
+    SELECT id, difficulty, ended, ends_at
+    FROM virtual_contests
+    WHERE guild_id = ? AND ended = 1
+    ORDER BY COALESCE(ends_at, 0) DESC
+  `).all(gId);
+
+  for (const vc of vcs) {
+    const parts = getVCParticipants(vc.id);
+    if (parts.length === 0) continue;
+    const maxSolved = Math.max(...parts.map(p => p.solved || 0));
+    for (const p of parts) {
+      const st = ensurePlayer(p.discord_id, p.cf_handle);
+      st.vcCount++;
+      st.vcSolves += (p.solved || 0);
+      if (maxSolved > 0 && (p.solved || 0) === maxSolved) {
+        st.vcPodiums++;
+      }
+    }
+  }
+
+  const rankings = [...statsMap.values()].sort((a, b) =>
+    (b.wins - a.wins) ||
+    (b.firstBloods - a.firstBloods) ||
+    (b.vcPodiums - a.vcPodiums) ||
+    (b.totalPoints - a.totalPoints) ||
+    (b.vcSolves - a.vcSolves)
+  );
+
+  return {
+    rankings,
+    recentMatches,
+    totalDuels: matches.length,
+    totalVCs: vcs.length
+  };
+}
+
 // ─── Study To-Do Helpers ─────────────────────────────────────
 function createStudyForm(id, guildId, channelId, messageId, dateStr, createdAt = null) {
   const ts = createdAt !== null ? Number(createdAt) : Math.floor(Date.now() / 1000);
@@ -1014,6 +1287,15 @@ module.exports = {
   deleteContestReminderMessagesByContest,
   deleteContestReminderMessagesByChannel,
   getContestByUrl,
+  getContestById,
+  toggleContestSubscription,
+  getUserContestSubscriptions,
+  clearUserContestSubscriptions,
+  getUserContestPrefs,
+  setUserContestPrefs,
+  getPendingPersonalContestDMs,
+  markContestUserDmSent,
+  pruneOldContestSubscriptions,
   getConfig,
   setConfig,
   getFullGuildConfig,
@@ -1053,6 +1335,7 @@ module.exports = {
   getActiveVSMatches,
   removeVSMatch,
   getHeadToHeadVersus,
+  getGuildArenaStats,
   createStudyForm,
   getStudyForm,
   getActiveStudyForms,

@@ -12,9 +12,10 @@ const CATEGORIES = {
       '',
       '**Quick Start:**',
       '1. Link your platform accounts with `/link`',
-      '2. View your statistics with `/profile` and division breakdown with `/solved`',
-      '3. Compete in duels with `/vs` or simulated contest rounds with `/vc start`',
-      '4. Admins can configure automated feeds with `/set-channel` and roles with `/setup-roles`',
+      '2. View your stats with `/profile`, `/solved`, and `/skills` *(includes Practice Weakest Topic coach)*',
+      '3. Set pre-contest DM alerts with `/remind` or the Contest Radar dropdown',
+      '4. Compete in duels (`/vs`), simulated rounds (`/vc start`), and check standings on `/arena`',
+      '5. Collaborate on the **Study To-Do Board** (`Add / Edit / Tick / Remove`) and deploy feeds with `/set-channel`',
       '',
       'Use the dropdown below to explore commands by category.'
     ].join('\n')
@@ -30,7 +31,7 @@ const CATEGORIES = {
       { name: '`/compare [user1] [user2] [handle1] [handle2]`', value: 'Head-to-head clash comparing ratings, solves, overlap, and duel history.' },
       { name: '`/solved [member]`', value: 'Detailed Codeforces division breakdown (Div 1 through Div 4).' },
       { name: '`/graph <platform> [member]`', value: 'Generate a rating history progression line chart.' },
-      { name: '`/skills [member]`', value: 'RPG-style skill sheet measuring proficiency across algorithm domains.' }
+      { name: '`/skills [member]`', value: 'RPG-style skill sheet with a **Practice Weakest Topic** trainer button.' }
     ]
   },
   contests: {
@@ -39,9 +40,10 @@ const CATEGORIES = {
     title: '🏆 Contests & Problem Solving',
     fields: [
       { name: '`/contests [platform]`', value: 'View upcoming contests across Codeforces, AtCoder, Toph, and custom server events.' },
-      { name: '`/wrapup [contest] [broadcast]`', value: 'View finished Codeforces contest standings and your upsolve roadblock.' },
+      { name: '`/remind <list|auto|clear>`', value: 'Configure personal pre-contest DM alerts (or toggle from Contest Radar / reminders).' },
+      { name: '`/wrapup [contest] [broadcast]`', value: 'View finished Codeforces contest standings, rating delta, and upsolve roadblock.' },
       { name: '`/leaderboard`', value: 'Display the server ranking leaderboard filtered to current members.' },
-      { name: '`/suggest [tag] [rating] [div] [problems]`', value: 'Smart on-demand Codeforces problem recommender tailored to your rating.' },
+      { name: '`/suggest [platform] [tag] [rating] [div] [problems]`', value: 'Smart Codeforces or AtCoder problem recommender tailored to your rating.' },
       { name: '`/whosolved <link>`', value: 'Find everyone in this server who has solved a Codeforces problem.' },
       { name: '`/ask-help <problem> [image1..image5]`', value: 'Request community hints with optional code/screenshot attachments.' },
       { name: '`/announce [channel] [mode] [ping]`', value: 'Post a clean Formal Card or Paste Whole Thing (plus optional clickable link button) to `#announcements` / `#useful-links` (Admins: any channel).' }
@@ -53,6 +55,7 @@ const CATEGORIES = {
     title: '⚔️ Duels & Virtual Contests',
     fields: [
       { name: '`/vs <rating> [mode] [tag] [duration] [problems] [division]`', value: 'Start a 3x3 Battle Grid (1st AC: 100%, later: 1/3) or Classic Race.' },
+      { name: '`/arena`', value: 'View club-wide `/vs` duel records, 1st-AC First Blood counts, and `/vc` podium standings.' },
       { name: '`/vc start <difficulty> [duration] [problems] [tag] [division] [type] [teams]`', value: 'Start an individual or team Virtual Contest round.' },
       { name: '`/vc status`', value: 'Check remaining time, problem set, and participants of the active VC.' },
       { name: '`/vc end`', value: 'Conclude the active Virtual Contest early and tally final scores.' },

@@ -20,7 +20,7 @@
 - [💡 What is BigOof?](#-what-is-bigoof)
 - [🏛 System Architecture](#-system-architecture)
 - [✨ Key Features](#-key-features)
-- [📚 Command Reference (27 Slash Commands)](#-command-reference-27-slash-commands)
+- [📚 Command Reference (29 Slash Commands)](#-command-reference-29-slash-commands)
 - [🚀 Complete Setup & Installation Guide](#-complete-setup--installation-guide)
 - [☁️ 24/7 Production Deployment](#️-247-production-deployment)
 - [🗄 Database Architecture](#-database-architecture)
@@ -51,7 +51,7 @@ flowchart TD
 
     subgraph BigOofCore ["BigOof Core Engine"]
         Gateway["Discord.js v14 Gateway Client"]
-        CmdRouter["Slash Command Router (27 Commands)"]
+        CmdRouter["Slash Command Router (29 Commands)"]
 
         subgraph Schedulers ["Autonomous Schedulers"]
             FeedTask["Submission Feed (Chained 60s)"]
@@ -103,15 +103,15 @@ flowchart TD
 - **📊 Dynamic Dashboard & Leaderboard:** Replaces the leaderboard embed with a fresh snapshot whenever ratings/solves change (plus 9:00 AM daily), alongside automatic **CP**, Codeforces Rank tier (`Newbie` → `Legendary Grandmaster`), and Streak milestone (`7d` → `2+ yr`) roles.
 - **🩸 Daily Challenges & First Blood:** Replaces yesterday's daily quest embed with 5 fresh progressive challenges at 9:00 PM local time, and posts First Blood / Daily Sweep celebrations permanently in your General channel.
 - **✅ Interactive Study To-Do Board:** Maintains a live Study To-Do form in your `#study-todo` channel (`/set-channel feature:✅ Study To-Do`) where any member can add unlimited subjects with study details (*how much to study*), edit items, and side-tick (`✅`) what they complete (locking finished items per user; removing items is Admin-only). Finishing a form at 100% deletes it and spawns a fresh form immediately; if any member still hasn't completed it by **9:00 AM** the next day, the old form remains with **only `✅ Tick Done` allowed** (`Add`/`Edit`/`Remove` locked) while a brand-new form posts at **9:00 AM**.
-- **🌅 Contest Wrap-up & Upsolve Radar:** At 9:00 AM daily, recaps finished Codeforces rounds in your server's wrapup/general channel and identifies each contender's exact upsolve roadblock (e.g., `WA on test 4`, `TLE on test 2`). On-demand `/wrapup` also supported.
-- **⏰ Contest Radar & Auto-Expiring 24h/1h Reminders:** Aggregates upcoming contests across Codeforces, AtCoder, Toph, and server custom contests (`/custom-contest`), replacing the radar overview every 12 hours, rendering dynamic date-matching calendar badges (`NOV 27`, `DEC 01`, etc.) across reminders, schedules, daily challenges, and Study To-Do boards via Discord Application Emojis, and automatically deleting 24h/1h reminder alerts once each contest finishes.
-- **⚔️ 3x3 Battle Grid & Duels (`/vs`):** Real-time 1v1 or multiplayer 9-problem Battle Grid (1st AC scores 100%, later solves score 1/3) or Classic time-decay race, synced every 15 seconds with lock protection.
+- **🌅 Contest Wrap-up & Upsolve Radar:** At 9:00 AM daily, recaps finished Codeforces rounds in your server's wrapup/general channel, shows official final ranks & rating changes (`+Δ`/`-Δ`) once rated results publish, and identifies each contender's exact upsolve roadblock (e.g., `WA on test 4`, `TLE on test 2`). On-demand `/wrapup` also supported.
+- **⏰ Contest Radar, Auto-Expiring Alerts & Personal DM Reminders:** Aggregates upcoming contests across Codeforces, AtCoder, Toph, and server custom contests (`/custom-contest`), replacing the radar overview every 12 hours, rendering dynamic date-matching calendar badges (`NOV 27`, `DEC 01`, etc.) across reminders, schedules, daily challenges, and Study To-Do boards via Discord Application Emojis, automatically deleting 24h/1h reminder alerts once each contest finishes, and supporting per-contest `"🔔 Remind Me"` toggles + `/remind auto` private DM alerts before start.
+- **⚔️ 3x3 Battle Grid, Duels & Club Arena (`/vs`, `/arena`):** Real-time 1v1 or multiplayer 9-problem Battle Grid (1st AC scores 100%, later solves score 1/3) or Classic time-decay race, synced every 15 seconds with lock protection and aggregated into `/arena` club standings.
 - **🏁 Persistent Virtual Contests (`/vc`):** Simulated individual or multi-team Codeforces rounds with restart recovery and contest-window timestamp verification.
 - **🐙 GitHub Stream:** Tracks live commits, multi-commit bursts, PRs, releases, branches, and forks in real time via repository push monitoring (`/users/:user/repos?sort=pushed` + `/commits`) paired with ETag caching, baseline cursor seeding, and accurate commit timestamps (link via `/link`, view cards & 24h manual sync via `/github`, supports `GITHUB_TOKEN` for 5,000 req/hr).
 
 ---
 
-## 📚 Command Reference (27 Slash Commands)
+## 📚 Command Reference (29 Slash Commands)
 
 ### 👤 Profile & Account Management
 
@@ -129,12 +129,13 @@ flowchart TD
 | Command | Options | Description |
 |---|---|---|
 | `/leaderboard` | None | Show the live server leaderboard for current server members. |
-| `/contests` | `platform` *(optional)* | View upcoming contests (All, Codeforces, AtCoder, Toph, Custom). |
-| `/wrapup` | `contest` *(optional)*, `broadcast` *(optional)* | View Codeforces contest standings & your upsolve roadblock. |
+| `/contests` | `platform` *(optional)* | View upcoming contests (All, Codeforces, AtCoder, Toph, Custom) with quick reminder dropdown. |
+| `/remind` | `list` / `auto` / `clear` | Configure personal pre-contest DM reminders by contest or platform. |
+| `/wrapup` | `contest` *(optional)*, `broadcast` *(optional)* | View Codeforces contest standings, rating delta (`+Δ`/`-Δ`), & your upsolve roadblock. |
 | `/graph` | `platform`, `member` *(optional)* | Generate a QuickChart rating trajectory line graph. |
-| `/skills` | `member` *(optional)* | RPG skill sheet analyzing mastery across algorithm domains. |
+| `/skills` | `member` *(optional)* | RPG skill sheet analyzing mastery across domains with a **Practice Weakest Topic** button. |
 | `/whosolved` | `link` | Find current server members who solved a given Codeforces problem URL. |
-| `/suggest` | `tag`, `rating`, `div`, `problems` *(all optional)* | Suggest unsolved Codeforces problems tailored to your filters. |
+| `/suggest` | `platform`, `tag`, `rating`, `div`, `problems` *(optional)* | Suggest unsolved Codeforces or AtCoder problems tailored to your rating. |
 | `/ask-help` | `problem`, `image1`..`image5` *(optional)* | Request community hints with optional code/screenshot images. |
 | `/announce` | `channel`, `mode`, `ping` *(all optional)* | Post a clean Formal Card (`card`) or Paste Whole Thing (`paste`) with an optional hidden-URL button (Members: Announcements & Useful Links only; Admins: any channel). |
 | `/help` | None | Interactive command directory with category selector menu. |
@@ -144,6 +145,7 @@ flowchart TD
 | Command | Options | Description |
 |---|---|---|
 | `/vs` | `rating`, `mode`, `tag`, `duration`, `problems`, `division` | Start a 3x3 Battle Grid or Classic Race duel lobby. |
+| `/arena` | None | View club-wide `/vs` duel records, 1st-AC First Blood counts, & `/vc` podium standings. |
 | `/vc` | `start`, `status`, `end` | Run persistent individual or team Virtual Contest rounds. |
 | `/build-teams` | None | Auto-generate balanced 3-person ICPC squads from CF ratings & tags. |
 
@@ -251,7 +253,7 @@ Inside your Discord server:
      ```
      *(Replace `UTC` with your IANA timezone such as `Asia/Dhaka` if desired. All `*_CHANNEL_ID` variables can be omitted and configured later in Discord with `/set-channel`.)*
 4. Click **Update Variables**, then click **Deploy** in the top banner.
-5. Open **Deployments → View Logs** and verify you see `Total: 27 command(s)` and `✅ Bot online as ...`.
+5. Open **Deployments → View Logs** and verify you see `Total: 29 command(s)` and `✅ Bot online as ...`.
 
 ### Docker & Docker Compose
 
@@ -287,6 +289,7 @@ BigOof persists state in SQLite (`bigoof.db` by default, or `DATABASE_PATH`) usi
 | `vs_matches` & `vs_participants` | Live Battle Grid & Classic Race state, tile locks, scores, and attempts |
 | `virtual_contests` & `vc_participants` | Persistent Virtual Contests with timer recovery |
 | `notified_contests` | Upcoming platform + Custom contests and 24h / 1h alert tracking |
+| `contest_user_subscriptions` & `user_contest_prefs` | Per-contest & platform-wide personal pre-contest DM alert preferences |
 | `contest_wrapups` | Per-guild finished-round wrap-up deduplication |
 | `weekly_snapshots` | Sunday baseline snapshots for delta rating/solve digests |
 | `study_forms`, `study_items` & `study_ticks` | Active Study To-Do forms, tasks, and per-user completion ticks |

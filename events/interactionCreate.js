@@ -1,6 +1,8 @@
 // events/interactionCreate.js — Centralized router for slash commands, autocomplete, buttons, selects, & modals
 const { handleGitHubSyncInteraction } = require('../tasks/githubFeed');
 const { handleStudyInteraction } = require('../tasks/studyTodo');
+const { handleContestRemindInteraction } = require('../tasks/contestFetcher');
+const { handleSkillsTrainButton } = require('../commands/skills');
 
 module.exports = {
   name: 'interactionCreate',
@@ -33,6 +35,21 @@ module.exports = {
       return;
     }
 
+    if (
+      (interaction.isButton() || interaction.isStringSelectMenu()) &&
+      (interaction.customId.startsWith('contest-remind:') || interaction.customId === 'contest-remind-select')
+    ) {
+      try {
+        await handleContestRemindInteraction(interaction);
+      } catch (err) {
+        console.error('[ContestRemind Interaction Error]', err);
+        const reply = { content: `❌ Error: ${err.message}`, flags: 64 };
+        if (interaction.replied || interaction.deferred) await interaction.followUp(reply).catch(() => {});
+        else await interaction.reply(reply).catch(() => {});
+      }
+      return;
+    }
+
     if (interaction.isButton()) {
       if (interaction.customId === 'github_sync_btn') {
         try {
@@ -40,6 +57,18 @@ module.exports = {
         } catch (err) {
           console.error('[GitHub Button Error]', err);
           return interaction.editReply({ content: `❌ Sync error: ${err.message}` }).catch(() => {});
+        }
+        return;
+      }
+
+      if (interaction.customId.startsWith('skills-train:')) {
+        try {
+          await handleSkillsTrainButton(interaction);
+        } catch (err) {
+          console.error('[Skills Train Button Error]', err);
+          const reply = { content: `❌ Error: ${err.message}`, flags: 64 };
+          if (interaction.replied || interaction.deferred) await interaction.followUp(reply).catch(() => {});
+          else await interaction.reply(reply).catch(() => {});
         }
         return;
       }

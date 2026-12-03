@@ -1,5 +1,11 @@
-// tasks/contestFetcher.js — Fetch upcoming contests, update summary silently, and dispatch 24h / 1h reminders
+// tasks/contestFetcher.js — Fetch upcoming contests, update summary silently, and dispatch 24h / 1h & personal DM reminders
 const cron = require('node-cron');
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  StringSelectMenuBuilder
+} = require('discord.js');
 const {
   upsertContest,
   getUpcomingContests,
@@ -13,6 +19,12 @@ const {
   deleteContestReminderMessagesByContest,
   deleteContestReminderMessagesByChannel,
   getContestByUrl,
+  getContestById,
+  toggleContestSubscription,
+  getUserContestPrefs,
+  getPendingPersonalContestDMs,
+  markContestUserDmSent,
+  pruneOldContestSubscriptions,
   getConfig,
   setConfig
 } = require('../database/db');
@@ -28,7 +40,52 @@ const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
 let isRefreshing = false;
 let isCheckingReminders = false;
 let isCleaningReminders = false;
+let isSendingPersonalDMs = false;
 const reminderDeleteTimers = new Map();
+
+function buildContestRemindButton(contestId) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`contest-remind:${String(contestId)}`.slice(0, 100))
+      .setLabel('🔔 Remind Me (DM)')
+      .setStyle(ButtonStyle.Secondary)
+  );
+}
+
+function buildContestRadarComponents(contests) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const TZ = getTimeZone();
+  const options = [];
+  const seen = new Set();
+
+  const sortedUpcoming = [...(contests || [])]
+    .filter(c => c?.contest_id && c?.start_time && Number(c.start_time) > nowSec)
+    .sort((a, b) => Number(a.start_time) - Number(b.start_time));
+
+  for (const c of sortedUpcoming) {
+    if (seen.has(c.contest_id)) continue;
+    seen.add(c.contest_id);
+    const whenStr = new Date(Number(c.start_time) * 1000).toLocaleString('en-US', {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TZ
+    });
+    options.push({
+      label: String(c.name || c.contest_id).slice(0, 100),
+      value: String(c.contest_id).slice(0, 100),
+      description: `${c.platform} · Starts ${whenStr} (${TZ})`.slice(0, 100)
+    });
+    if (options.length >= 25) break;
+  }
+
+  if (options.length === 0) return [];
+  return [
+    new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId('contest-remind-select')
+        .setPlaceholder('🔔 Toggle a personal pre-contest DM alert...')
+        .addOptions(options)
+    )
+  ];
+}
 
 function getContestEndTime(contest) {
   if (!contest?.start_time) return null;
@@ -224,9 +281,10 @@ async function checkAndSendContestReminders(client) {
       const expiresAt = getContestEndTime(contest);
 
       let delivered = false;
+      const remindRow = buildContestRemindButton(contest.contest_id);
       for (const { guild_id, channel } of targets) {
         try {
-          const sent = await channel.send({ content: alertHeader, embeds: [embed] });
+          const sent = await channel.send({ content: alertHeader, embeds: [embed], components: [remindRow] });
           if (sent && expiresAt) {
             addContestReminderMessage(contest.contest_id, guild_id, channel.id, sent.id, expiresAt);
             scheduleReminderCleanup(client, {
@@ -357,24 +415,30 @@ async function postContestSummary(client, specificGuildId = null) {
               endTs,
               content: updatedContent,
               embeds: updatedEmbeds,
+              components: m.components?.length ? m.components : (contestId ? [buildContestRemindButton(contestId)] : []),
               createdAt: m.createdTimestamp || 0
             });
           }
           activeReminders.sort((a, b) => a.createdAt - b.createdAt);
         } catch (_) {}
 
+        const radarComponents = buildContestRadarComponents(contests);
         await replaceChannelBotMessage(client, channel, {
           matchMessage: (m) => isRadarOverviewMessage(m) || isContestReminderMessage(m),
           storedConfigKey: 'contest_summary_msg_id',
           guildId: guild_id,
-          payload: { embeds: [embed] },
+          payload: { embeds: [embed], components: radarComponents },
           logLabel: 'ContestFetcher'
         });
 
         deleteContestReminderMessagesByChannel(channel.id);
 
         for (const reminder of activeReminders) {
-          const reposted = await channel.send({ content: reminder.content, embeds: reminder.embeds }).catch(() => null);
+          const reposted = await channel.send({
+            content: reminder.content,
+            embeds: reminder.embeds,
+            components: reminder.components || []
+          }).catch(() => null);
           if (reposted) {
             addContestReminderMessage(reminder.contestId, guild_id, channel.id, reposted.id, reminder.endTs);
             scheduleReminderCleanup(client, {
@@ -415,11 +479,107 @@ async function performContestRefresh(client) {
   }
 }
 
+async function sendDuePersonalContestDMs(client) {
+  if (isSendingPersonalDMs) return 0;
+  isSendingPersonalDMs = true;
+  let sentCount = 0;
+
+  try {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const due = getPendingPersonalContestDMs(nowSec);
+    if (due.length === 0) {
+      pruneOldContestSubscriptions(nowSec - 7200);
+      return 0;
+    }
+
+    const TZ = getTimeZone();
+    const botAvatarUrl = getBotAvatarUrl(client);
+
+    for (const item of due) {
+      const { contest, discord_id } = item;
+      // Mark atomically before sending so a restart or DM failure never triggers repeat loops
+      markContestUserDmSent(contest.contest_id, discord_id);
+
+      try {
+        const user = await client.users.fetch(discord_id).catch(() => null);
+        if (!user) continue;
+
+        const minsLeft = Math.max(1, Math.round((contest.start_time - nowSec) / 60));
+        const calEmoji = await getCalendarEmoji(client, contest.start_time, TZ);
+        const embed = buildContestEmbed(contest, `Personal Alert · Starts in ~${minsLeft}m!`, { calEmoji, botAvatarUrl });
+        await user.send({
+          content: `🔔 **Contest Reminder:** **${contest.name}** starts <t:${contest.start_time}:R>!`,
+          embeds: [embed]
+        });
+        sentCount++;
+      } catch (dmErr) {
+        console.warn(`[ContestFetcher] Personal DM failed for ${discord_id}:`, dmErr.message);
+      }
+    }
+
+    pruneOldContestSubscriptions(nowSec - 7200);
+  } catch (err) {
+    console.warn('[ContestFetcher] Personal DM scheduler error:', err.message);
+  } finally {
+    isSendingPersonalDMs = false;
+  }
+
+  return sentCount;
+}
+
+async function handleContestRemindInteraction(interaction) {
+  const contestId = interaction.isStringSelectMenu()
+    ? interaction.values?.[0]
+    : interaction.customId.slice('contest-remind:'.length);
+
+  if (!contestId) {
+    return interaction.reply({ content: '❌ Could not identify contest.', flags: 64 });
+  }
+
+  const contest = getContestById(contestId);
+  if (!contest || !contest.start_time) {
+    return interaction.reply({
+      content: '⚠️ This contest is no longer listed or does not have a scheduled start time.',
+      flags: 64
+    });
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (contest.start_time <= nowSec) {
+    return interaction.reply({
+      content: `⏱️ **${contest.name}** has already started!`,
+      flags: 64
+    });
+  }
+
+  const { subscribed } = toggleContestSubscription(contest.contest_id, interaction.user.id);
+  const prefs = getUserContestPrefs(interaction.user.id);
+  const leadMinutes = prefs.lead_minutes || 15;
+
+  if (!subscribed) {
+    return interaction.reply({
+      content: `🔕 Cancelled your DM reminder for **${contest.name}**.`,
+      flags: 64
+    });
+  }
+
+  const timeLeftMin = Math.round((contest.start_time - nowSec) / 60);
+  const whenNote = timeLeftMin <= leadMinutes
+    ? 'Your alert will arrive in ~1 minute!'
+    : `You'll receive a private DM **${leadMinutes} minutes** before start (<t:${contest.start_time}:R>).`;
+
+  return interaction.reply({
+    content: `🔔 **Reminder set** for **${contest.name}** (${contest.platform})!\n${whenNote}\n*(Tip: Use \`/remind auto\` for automatic alerts or \`/remind list\` to view your queue.)*`,
+    flags: 64
+  });
+}
+
 function startContestFetcher(client) {
   const TZ = getTimeZone();
 
   setTimeout(async () => {
     await cleanupExpiredContestReminders(client).catch(() => {});
+    await sendDuePersonalContestDMs(client).catch(() => {});
     const upcomingTracked = getContestReminderMessagesByHorizon(Math.floor(Date.now() / 1000) + 25 * 3600);
     for (const rec of upcomingTracked) scheduleReminderCleanup(client, rec);
     performContestRefresh(client).catch(err => console.error('[ContestFetcher Startup Error]', err));
@@ -435,9 +595,10 @@ function startContestFetcher(client) {
 
   cron.schedule('* * * * *', () => {
     cleanupExpiredContestReminders(client).catch(err => console.error('[ContestFetcher Cleanup Cron Error]', err));
+    sendDuePersonalContestDMs(client).catch(err => console.error('[ContestFetcher Personal DM Cron Error]', err));
   }, { timezone: TZ, noOverlap: true });
 
-  console.log(`[ContestFetcher] Started (12h refresh + 10m reminder alerts + 1m auto-cleanup, TZ: ${TZ}).`);
+  console.log(`[ContestFetcher] Started (12h refresh + 10m reminder alerts + 1m DM & auto-cleanup, TZ: ${TZ}).`);
 }
 
 module.exports = {
@@ -446,7 +607,10 @@ module.exports = {
   postContestSummary,
   performContestRefresh,
   checkAndSendContestReminders,
+  sendDuePersonalContestDMs,
   cleanupExpiredContestReminders,
   deleteContestRemindersFromDiscord,
-  getContestEndTime
+  getContestEndTime,
+  buildContestRadarComponents,
+  handleContestRemindInteraction
 };

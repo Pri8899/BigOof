@@ -147,6 +147,24 @@ async function analyzeContestForUsers(contestId, users) {
 
   if (!contestProblems) return [];
 
+  // Optional rated delta lookup once official rating changes publish
+  const ratingChangeByHandle = new Map();
+  try {
+    const rcRes = await cfGet(`/contest.ratingChanges?contestId=${encodeURIComponent(contestId)}`, 15000);
+    if (rcRes.data?.status === 'OK' && Array.isArray(rcRes.data.result)) {
+      for (const rc of rcRes.data.result) {
+        if (rc.handle) {
+          ratingChangeByHandle.set(rc.handle.toLowerCase(), {
+            oldRating: rc.oldRating,
+            newRating: rc.newRating,
+            delta: (rc.newRating ?? 0) - (rc.oldRating ?? 0),
+            rank: rc.rank
+          });
+        }
+      }
+    }
+  } catch (_) {}
+
   const results = [];
   for (const user of users) {
     const row = rowByHandle.get(user.cf_handle.toLowerCase());
@@ -184,15 +202,17 @@ async function analyzeContestForUsers(contestId, users) {
       }
     }
 
+    const ratingChange = ratingChangeByHandle.get(user.cf_handle.toLowerCase()) || null;
     results.push({
       discord_id: user.discord_id,
       cf_handle: user.cf_handle,
-      rank: row.rank || 0,
+      rank: ratingChange?.rank || row.rank || 0,
       solvedCount: solvedIndices.length,
       solvedIndices,
       allSolved,
       roadblock,
-      verdict
+      verdict,
+      ratingChange
     });
   }
 
@@ -213,7 +233,15 @@ function buildContestWrapupEmbed(
     const medal = ['🥇', '🥈', '🥉'][idx] ?? `\`#${idx + 1}\``;
     const solvedStr = p.solvedIndices.length > 0 ? ` (${p.solvedIndices.join(', ')})` : '';
     const safeHandle = encodeURIComponent(p.cf_handle);
-    const header = `${medal} <@${p.discord_id}> ([\`${p.cf_handle}\`](https://codeforces.com/profile/${safeHandle})) · **${p.solvedCount} Solved**${solvedStr}`;
+    const rankPart = p.rank > 0 ? ` · Rank \`#${p.rank}\`` : '';
+    let deltaPart = '';
+    if (p.ratingChange) {
+      const rc = p.ratingChange;
+      const sign = rc.delta >= 0 ? `+${rc.delta}` : `${rc.delta}`;
+      const trend = rc.delta >= 0 ? '📈' : '📉';
+      deltaPart = ` · ${trend} \`${sign}\` (${rc.oldRating} ➔ ${rc.newRating})`;
+    }
+    const header = `${medal} <@${p.discord_id}> ([\`${p.cf_handle}\`](https://codeforces.com/profile/${safeHandle})) · **${p.solvedCount} Solved**${solvedStr}${rankPart}${deltaPart}`;
 
     if (p.allSolved) return `${header}\n> 🎉 **All Problems Solved!** 👑`;
     if (p.roadblock) {

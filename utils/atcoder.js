@@ -37,8 +37,90 @@ const KENKOOOO_HEADERS = {
 };
 
 const CONTEST_CACHE_TTL = 6 * 3600 * 1000;
+const PROBLEM_CACHE_TTL = 12 * 3600 * 1000;
 let acContestsCache = null;
 let acContestsFetchedAt = 0;
+let acProblemCatalogCache = null;
+let acProblemsFetchedAt = 0;
+
+function normalizeACDifficulty(raw) {
+  if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) return null;
+  const d = Number(raw);
+  if (d >= 400) return Math.round(d);
+  return Math.max(1, Math.round(400 / Math.exp((400 - d) / 400)));
+}
+
+async function ensureACProblemCatalog() {
+  const now = Date.now();
+  if (acProblemCatalogCache && (now - acProblemsFetchedAt <= PROBLEM_CACHE_TTL)) {
+    return acProblemCatalogCache;
+  }
+
+  const [probRes, modelRes] = await Promise.all([
+    axiosGetWithRetry('https://kenkoooo.com/atcoder/resources/problems.json', { timeout: 15000, headers: KENKOOOO_HEADERS }),
+    axiosGetWithRetry('https://kenkoooo.com/atcoder/resources/problem-models.json', { timeout: 15000, headers: KENKOOOO_HEADERS })
+  ]);
+
+  if (!Array.isArray(probRes.data) || !modelRes.data || typeof modelRes.data !== 'object') {
+    return acProblemCatalogCache || [];
+  }
+
+  const catalog = [];
+  for (const p of probRes.data) {
+    const model = modelRes.data[p.id];
+    const diff = normalizeACDifficulty(model?.difficulty);
+    if (diff === null) continue;
+    catalog.push({
+      id: p.id,
+      contestId: p.contest_id,
+      name: `${p.problem_index ? `${p.problem_index}. ` : ''}${p.name}`,
+      rating: diff,
+      url: `https://atcoder.jp/contests/${encodeURIComponent(p.contest_id)}/tasks/${encodeURIComponent(p.id)}`
+    });
+  }
+
+  if (catalog.length > 0) {
+    acProblemCatalogCache = catalog;
+    acProblemsFetchedAt = now;
+  }
+  return acProblemCatalogCache || [];
+}
+
+async function getACSolvedIds(handle) {
+  const solved = new Set();
+  if (!handle) return solved;
+  try {
+    await forEachACSubmissionPage(handle, (page) => {
+      for (const s of page) {
+        if (s.result === 'AC' && s.problem_id) solved.add(s.problem_id);
+      }
+    });
+  } catch (err) {
+    console.warn(`[AC] getACSolvedIds failed for ${handle}:`, err.message);
+  }
+  return solved;
+}
+
+async function getACProblems(minDiff = 100, maxDiff = 3500, count = 5, excludeIds = new Set()) {
+  try {
+    const catalog = await ensureACProblemCatalog();
+    const candidates = catalog.filter(p =>
+      p.rating >= minDiff &&
+      p.rating <= maxDiff &&
+      !excludeIds.has(p.id)
+    );
+
+    // Shuffle via Fisher-Yates for variety
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    return candidates.slice(0, count);
+  } catch (err) {
+    console.error('[AC] getACProblems error:', err.message);
+    return [];
+  }
+}
 
 async function ensureACContestCache() {
   const now = Date.now();
@@ -322,5 +404,7 @@ module.exports = {
   getACUser,
   getACContests,
   getACContestName,
+  getACSolvedIds,
+  getACProblems,
   validateACHandle
 };

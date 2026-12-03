@@ -1,4 +1,4 @@
-// commands/suggest.js — On-demand Codeforces problem recommender
+// commands/suggest.js — On-demand Codeforces & AtCoder problem recommender
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getUser, getRatings } = require('../database/db');
 const {
@@ -9,23 +9,35 @@ const {
   extractSolvedIds,
   respondRatingAutocomplete
 } = require('../utils/codeforces');
+const { getACSolvedIds, getACProblems } = require('../utils/atcoder');
 const { getPlatformEmojis } = require('../utils/emojis');
+const { errorEmbed } = require('../utils/embeds');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('suggest')
-    .setDescription('Get personalized Codeforces problem suggestions')
+    .setDescription('Get personalized Codeforces or AtCoder problem suggestions')
+    .addStringOption(opt =>
+      opt.setName('platform')
+        .setDescription('Problem platform (default: Codeforces)')
+        .setRequired(false)
+        .addChoices(
+          { name: '🏆 Codeforces', value: 'cf' },
+          { name: '🎯 AtCoder',    value: 'ac' }
+        )
+    )
     .addStringOption(opt =>
       opt.setName('tag')
-        .setDescription('Filter by topic tag')
+        .setDescription('Filter by Codeforces topic tag')
         .setRequired(false)
         .addChoices(...CF_TAGS.map(t => ({ name: t, value: t })))
     )
     .addIntegerOption(opt =>
       opt.setName('rating')
-        .setDescription('Filter by Codeforces rating (800 - 3500)')
+        .setDescription('Target difficulty/rating (800–3500 CF, 100–3500 AtCoder)')
         .setRequired(false)
-        .setMinValue(800)
+        .setMinValue(100)
         .setMaxValue(3500)
         .setAutocomplete(true)
     )
@@ -50,6 +62,7 @@ module.exports = {
   async execute(interaction) {
     await interaction.deferReply();
 
+    const platform = interaction.options.getString('platform') ?? 'cf';
     const tag = interaction.options.getString('tag');
     const ratingOption = interaction.options.getInteger('rating');
     const division = interaction.options.getString('div');
@@ -57,10 +70,66 @@ module.exports = {
     const userId = interaction.user.id;
 
     const user = getUser(userId);
-    const cfRating = getRatings(userId).find(r => r.platform === 'cf')?.rating ?? 1200;
+    const userRatings = getRatings(userId);
+    const emojis = await getPlatformEmojis(interaction.guild);
+    const botAvatarUrl = getBotAvatarUrl(interaction.client);
+    const userAvatar = typeof interaction.user?.displayAvatarURL === 'function'
+      ? interaction.user.displayAvatarURL({ size: 256 })
+      : undefined;
 
-    const minR = ratingOption ?? Math.max(800, cfRating - 100);
-    const maxR = ratingOption ?? Math.min(3500, cfRating + 100);
+    if (platform === 'ac') {
+      const acRating = userRatings.find(r => r.platform === 'ac')?.rating ?? 0;
+      const minR = ratingOption ?? (acRating > 0 ? Math.max(100, acRating - 100) : 100);
+      const maxR = ratingOption ?? (acRating > 0 ? Math.min(3500, acRating + 200) : 500);
+
+      const excludeIds = user?.ac_handle ? await getACSolvedIds(user.ac_handle) : new Set();
+      const problems = await getACProblems(minR, maxR, problemCount, excludeIds);
+
+      if (problems.length === 0) {
+        return interaction.editReply({
+          embeds: [errorEmbed('No Problems Found', 'No AtCoder problems found matching that difficulty range.')]
+        });
+      }
+
+      const embed = new EmbedBuilder()
+        .setColor(0x00BCD4)
+        .setAuthor({
+          name: 'AtCoder Practice Recommender',
+          ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        })
+        .setDescription([
+          `> ${emojis.ac} **Difficulty Window:** **\`${minR}\` ➔ \`${maxR}\`**`,
+          (tag || division) ? '> ℹ️ *CF tag/division filters are ignored for AtCoder*' : null,
+          `> 👤 **Tailored For:** <@${userId}> (${acRating > 0 ? `Rating **${acRating}**` : 'Unrated'})`
+        ].filter(Boolean).join('\n'));
+
+      if (userAvatar) embed.setThumbnail(userAvatar);
+
+      problems.forEach((p, i) => {
+        embed.addFields({
+          name: `\`#${i + 1}\` ${p.name} · 🎯 **${p.rating}**`,
+          value: `> 🔗 [**Solve Task on AtCoder ↗️**](${p.url})\n> 🏟️ Contest: \`${String(p.contestId || '').toUpperCase()}\``,
+          inline: false
+        });
+      });
+
+      embed
+        .setFooter({
+          text: 'BigOof Recommender · Powered by Kenkoooo AtCoder Problems',
+          ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+        })
+        .setTimestamp();
+
+      return interaction.editReply({ embeds: [embed] });
+    }
+
+    const rawCfRating = userRatings.find(r => r.platform === 'cf')?.rating ?? 0;
+    const minR = ratingOption !== null
+      ? Math.max(800, ratingOption)
+      : (rawCfRating > 0 ? Math.max(800, rawCfRating - 100) : 800);
+    const maxR = ratingOption !== null
+      ? Math.max(800, ratingOption)
+      : (rawCfRating > 0 ? Math.min(3500, rawCfRating + 100) : 1000);
 
     const excludeIds = new Set();
     if (user?.cf_handle) {
@@ -71,19 +140,9 @@ module.exports = {
 
     if (problems.length === 0) {
       return interaction.editReply({
-        embeds: [new EmbedBuilder()
-          .setColor(0xE74C3C)
-          .setTitle('❌ No Problems Found')
-          .setDescription('No problems found matching your selected tag, rating, and division filters.')]
+        embeds: [errorEmbed('No Problems Found', 'No problems found matching your selected tag, rating, and division filters.')]
       });
     }
-
-    const { getBotAvatarUrl } = require('../utils/uiEmojis');
-    const emojis = await getPlatformEmojis(interaction.guild);
-    const botAvatarUrl = getBotAvatarUrl(interaction.client);
-    const userAvatar = typeof interaction.user?.displayAvatarURL === 'function'
-      ? interaction.user.displayAvatarURL({ size: 256 })
-      : undefined;
 
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
@@ -95,7 +154,7 @@ module.exports = {
         `> ${emojis.cf} **Rating Window:** **\`${minR}\` ➔ \`${maxR}\`**`,
         tag ? `> 🏷️ **Tag Filter:** \`${tag}\`` : null,
         division ? `> 🏆 **Division:** **${division.toUpperCase().replace('DIV', 'Div. ')}**` : null,
-        `> 👤 **Tailored For:** <@${userId}> (${cfRating > 0 ? `Rating **${cfRating}**` : 'Unrated'})`
+        `> 👤 **Tailored For:** <@${userId}> (${rawCfRating > 0 ? `Rating **${rawCfRating}**` : 'Unrated'})`
       ].filter(Boolean).join('\n'));
 
     if (userAvatar) embed.setThumbnail(userAvatar);
