@@ -302,47 +302,46 @@ function buildDashboardEmbed(
     .setAuthor(authorOpts)
     .setTitle('🏆 Server Leaderboard');
 
+  const escapeMd = s => String(s || 'Coder').replace(/([_*~|`\\])/g, '\\$1');
+
   if (rows.length === 0) {
-    embed.addFields({
-      name: 'No Active Members',
-      value: '_No members have linked their accounts yet._\nUse `/link platform:Codeforces handle:your_handle` to appear on the leaderboard!'
-    });
+    embed.setDescription(
+      '_No members have linked their accounts yet._\nUse `/link platform:Codeforces handle:your_handle` to appear on the leaderboard!'
+    );
   } else {
     const listLines = rows.slice(0, 15).map((row, i) => {
       const medal = medals[i] ?? `\`#${(i + 1).toString().padStart(2, '0')}\``;
 
       if (row.cf_linked) {
-        const name = (row.cf_handle || row.username || 'Coder').replace(/([_*~|`\\])/g, '\\$1');
+        const name = escapeMd(row.cf_handle || row.username);
         const rank = cfRankLabel(row.cf_rating || 0);
         const rating = row.cf_rating > 0 ? `⭐ **${row.cf_rating}** (${rank})` : '⭐ *Unrated*';
         const solves = `\`${(row.cf_solved || 0).toLocaleString()} solved\``;
-        const cfStreak = streakMap[row.discord_id]?.cf ?? row.cf_streak ?? 0;
-        const streak = getStreakBadge(cfStreak, true);
+        const streak = getStreakBadge(streakMap[row.discord_id]?.cf ?? row.cf_streak ?? 0, true);
         return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${streak}` : ''}`;
       }
 
-      if (row.ac_linked && (row.ac_rating >= row.toph_rating || !row.toph_linked)) {
-        const name = (row.ac_handle || row.username || 'Coder').replace(/([_*~|`\\])/g, '\\$1');
-        const rating = row.ac_rating > 0 ? `🎯 **${row.ac_rating}** (${row.ac_rank || 'AtCoder'})` : '🎯 *AtCoder Unrated*';
-        const solves = `\`${(row.ac_solved || 0).toLocaleString()} solved\``;
-        const st = getStreakBadge(streakMap[row.discord_id]?.ac ?? row.ac_streak ?? 0, true);
-        return `${medal} **${name}** · ${rating} · ${solves}${st ? ` · ${st}` : ''}`;
-      }
+      const useAc = row.ac_linked && (row.ac_rating >= row.toph_rating || !row.toph_linked);
+      const platKey = useAc ? 'ac' : 'toph';
+      const platName = useAc ? 'AtCoder' : 'Toph';
+      const icon = useAc ? '🎯' : '⚡';
+      const rawRating = useAc ? row.ac_rating : row.toph_rating;
+      const rankTitle = useAc ? row.ac_rank : row.toph_rank;
+      const rawSolved = useAc ? row.ac_solved : row.toph_solved;
+      const rawStreak = streakMap[row.discord_id]?.[platKey] ?? (useAc ? row.ac_streak : row.toph_streak) ?? 0;
 
-      const name = (row.toph_handle || row.username || 'Coder').replace(/([_*~|`\\])/g, '\\$1');
-      const rating = row.toph_rating > 0 ? `⚡ **${row.toph_rating}** (${row.toph_rank || 'Toph'})` : '⚡ *Toph Unrated*';
-      const solves = `\`${(row.toph_solved || 0).toLocaleString()} solved\``;
-      const st = getStreakBadge(streakMap[row.discord_id]?.toph ?? row.toph_streak ?? 0, true);
+      const name = escapeMd((useAc ? row.ac_handle : row.toph_handle) || row.username);
+      const rating = rawRating > 0 ? `${icon} **${rawRating}** (${rankTitle || platName})` : `${icon} *${platName} Unrated*`;
+      const solves = `\`${(rawSolved || 0).toLocaleString()} solved\``;
+      const st = getStreakBadge(rawStreak, true);
       return `${medal} **${name}** · ${rating} · ${solves}${st ? ` · ${st}` : ''}`;
     });
 
-    const fieldChunks = chunkLines(listLines, 1000);
-    fieldChunks.forEach((chunk, idx) => {
-      embed.addFields({
-        name: idx === 0 ? `🏅 Top ${Math.min(rows.length, 15)} Competitors` : '🏅 Leaderboard (cont.)',
-        value: chunk
-      });
-    });
+    const descChunks = chunkLines(listLines, 4000);
+    embed.setDescription(descChunks[0]);
+    for (let i = 1; i < descChunks.length; i++) {
+      embed.addFields({ name: '\u200b', value: descChunks[i] });
+    }
   }
 
   embed.setFooter({
