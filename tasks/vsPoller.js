@@ -346,15 +346,15 @@ function buildVSMatchEmbed(match, participants) {
       duelBar = `\n> ⚔️ **Lead Tug-of-War:** ${renderTugOfWarBar(sorted[0].score, sorted[1].score, 14)}`;
     }
 
-    const { sword, bolt } = require('../utils/uiEmojis').getCachedUiEmojis();
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
-      .setAuthor({ name: 'BigOof · 3x3 Battle Grid' })
+      .setAuthor({ name: 'Codeforces Duel Arena · Battle Grid' })
       .setTitle(`⚔️ 3x3 Grid Battle Active · ID \`${match.id}\``)
       .setDescription([
-        `${sword} **Target Rating:** \`${match.rating}\` · **Ends:** <t:${match.ends_at}:R> (<t:${match.ends_at}:t>)`,
-        `> ${bolt} **Rule:** 1st AC = **100% pts** · Later AC = **1/3 pts**`,
-        `> 🎯 **First Bloods:** **${firstBloodsTaken}/9** (${totalBoardPoints} max pts)`,
+        `> 🏅 **Target Rating:** **${match.rating}**`,
+        `> ⏱️ **Time Left:** <t:${match.ends_at}:R> (ends <t:${match.ends_at}:t>)`,
+        '> ⚡ **Scoring Rule:** 1st AC = **100% pts** · Later AC = **1/3 pts**',
+        `> 🎯 **First Bloods:** **${firstBloodsTaken}/9** claimed (${totalBoardPoints} max pts)`,
         match.tag ? `> 🏷️ **Tag Filter:** \`${match.tag}\`` : null,
         match.division ? `> 🏆 **Division:** \`${divLabels[match.division] ?? match.division}\`` : null,
         `> 🆔 **Match ID:** \`${match.id}\`${duelBar}`,
@@ -367,7 +367,7 @@ function buildVSMatchEmbed(match, participants) {
         { name: '📋 Row 2 · 200–300 Points', value: row2Lines.slice(0, 1024), inline: false },
         { name: '📋 Row 3 · 400–500 Points', value: row3Lines.slice(0, 1024), inline: false }
       )
-      .setFooter({ text: 'BigOof Grid Battle · 1st solve gets 100%, later gets 1/3 value' })
+      .setFooter({ text: 'BigOof Grid Battle · 1st solve gets 100%, later gets 1/3 value!' })
       .setTimestamp();
 
     chunkLines(standingsLines, 1000).forEach((chunk, idx) => {
@@ -393,13 +393,13 @@ function buildVSMatchEmbed(match, participants) {
     return `${medal} <@${p.discord_id}> (${p.cf_handle}): **${p.score} pts**\n> ${solvesList}`;
   });
 
-  const { bolt } = require('../utils/uiEmojis').getCachedUiEmojis();
   const embed = new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setAuthor({ name: 'BigOof · Classic Versus Race' })
+    .setAuthor({ name: 'Codeforces Duel Arena · Classic Race' })
     .setTitle(`⚡ Versus Race Active · ID \`${match.id}\``)
     .setDescription([
-      `${bolt} **Target Rating:** \`${match.rating}\` · **Ends:** <t:${match.ends_at}:R> (<t:${match.ends_at}:t>)`,
+      `> 🏅 **Target Rating:** **${match.rating}**`,
+      `> ⏱️ **Time Left:** <t:${match.ends_at}:R> (ends <t:${match.ends_at}:t>)`,
       match.tag ? `> 🏷️ **Tag Filter:** \`${match.tag}\`` : null,
       match.division ? `> 🏆 **Division:** \`${divLabels[match.division] ?? match.division}\`` : null,
       `> 🆔 **Match ID:** \`${match.id}\``
@@ -531,18 +531,18 @@ async function concludeMatch(client, channel, match, participants, reason) {
     return `${medal} <@${p.discord_id}> (\`${p.cf_handle}\`): **${p.score} pts** (${solveCount}/${match.problems.length} solved)`;
   });
 
-  const { trophy } = require('../utils/uiEmojis').getCachedUiEmojis(client);
   const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(client);
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
     .setAuthor({
-      name: isGrid ? 'BigOof · Battle Grid Concluded' : 'BigOof · Duel Arena Concluded',
+      name: isGrid ? 'Codeforces Battle Grid · Match Over' : 'Codeforces Duel Arena · Match Over',
       ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTitle(isGrid ? `🏆 Grid Battle Concluded · ID \`${match.id}\`` : `🏆 Versus Race Concluded · ID \`${match.id}\``)
     .setDescription([
-      `${trophy} **Final Verdict:** ${winnersText}`,
-      `> 🏁 **Resolution:** \`${reason}\` · **ID:** \`${match.id}\``
+      `> 🏁 **Resolution:** \`${reason}\``,
+      `> 🆔 **Match ID:** \`${match.id}\``,
+      `> 🏆 **Final Verdict:** ${winnersText}`
     ].join('\n'))
     .setFooter({
       text: 'BigOof Duel Arena · GG to all participants!',

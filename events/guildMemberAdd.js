@@ -24,7 +24,6 @@ module.exports = {
       }
     }
 
-    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(member.client);
     const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(member.client);
     const guildIcon = member.guild.iconURL({ dynamic: true }) || undefined;
 
@@ -36,9 +35,9 @@ module.exports = {
       })
       .setTitle(`👋 Welcome to ${member.guild.name}, ${member.user.username}!`)
       .setDescription([
-        `${star} **Welcome to the competitive programming circle!**`,
-        '> 🏷️ **Role:** Granted the **CP** role (when configured)',
-        '> 💡 **First Step:** Link your handles to join the server leaderboard!'
+        '> 🚀 **Welcome to the competitive programming circle!**',
+        '> 🏷️ **Role:** You have been granted the **CP** role (when configured)!',
+        '> 💡 **First Step:** Link your handles to appear on the server leaderboard!'
       ].join('\n'))
       .addFields(
         {

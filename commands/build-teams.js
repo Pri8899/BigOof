@@ -117,17 +117,17 @@ module.exports = {
         totalRating: members.reduce((sum, m) => sum + m.rating, 0)
       }));
 
-      const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
       const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
       const embed = new EmbedBuilder()
         .setColor(0x7C4DFF)
         .setAuthor({
-          name: 'BigOof · ICPC Synergy Matchmaker',
+          name: 'ICPC Team Matchmaker & Synergy Engine',
           ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
         })
         .setTitle(`🏆 Balanced ICPC Rosters (${teams.length} Squad${teams.length > 1 ? 's' : ''})`)
         .setDescription(
-          `${star} Balanced **${numTeams * 3}** members into **${numTeams}** synergistic 3-person squads.`
+          '> 🧠 **Optimization Complete!**\n' +
+          `> Balanced **${numTeams * 3}** members into **${numTeams}** synergistic 3-person squads.`
         )
         .setFooter({
           text: 'BigOof ICPC Synergy Engine · Ready for Team Contest rounds',

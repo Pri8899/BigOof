@@ -91,8 +91,7 @@ function resolveTargetMeta(target, fallbackIcon = undefined) {
   return { id, displayName, avatarUrl };
 }
 
-function successEmbed(title, description, { botAvatarUrl = undefined, ui = null } = {}) {
-  const { check } = resolveUiEmojis(ui);
+function successEmbed(title, description, { botAvatarUrl = undefined } = {}) {
   const authorOpts = { name: 'BigOof · Action Succeeded' };
   if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
 
@@ -100,7 +99,7 @@ function successEmbed(title, description, { botAvatarUrl = undefined, ui = null 
     .setColor(COLORS.Success)
     .setAuthor(authorOpts)
     .setTitle(`✅ ${String(title || 'Success')}`.slice(0, 256))
-    .setDescription(`${check} ${String(description || '').trim()}`.slice(0, 4096))
+    .setDescription(String(description || '').slice(0, 4096))
     .setFooter({ text: 'BigOof · Competitive Programming Companion' })
     .setTimestamp();
 }
@@ -123,9 +122,8 @@ function errorEmbed(title, description, { botAvatarUrl = undefined } = {}) {
 function buildContestEmbed(
   contest,
   timeUntilLabel = 'Starting Soon!',
-  { calEmoji = '🕒', botAvatarUrl = undefined, ui = null } = {}
+  { calEmoji = '🕒', botAvatarUrl = undefined } = {}
 ) {
-  const { radar, bolt } = resolveUiEmojis(ui);
   const startTime = contest.startTime ?? contest.start_time;
   const durSec = contest.durationSec ?? contest.duration_sec;
   const platform = contest.platform;
@@ -149,13 +147,11 @@ function buildContestEmbed(
     .setTitle(`🏆 ${name}`.slice(0, 256))
     .setURL(url)
     .setDescription([
-      `${radar} **${timeUntilLabel}**`,
+      `> ⏳ **Countdown:** ${startTime ? `<t:${startTime}:R>` : 'Starting Soon!'}`,
+      `> ${calEmoji} **Starts At:** ${startTime ? `<t:${startTime}:F>` : 'TBD'}`,
+      `> ⏱️ **Duration:** \`${durationStr.trim()}\``,
       '',
-      `> ⏳ **Starts:** ${startTime ? `<t:${startTime}:R> · <t:${startTime}:F>` : 'Starting Soon!'}`,
-      `> ${calEmoji} **Duration:** \`${durationStr.trim()}\``,
-      `> 🧹 *Auto-clears from this channel when the contest ends*`,
-      '',
-      `${bolt} [**Open Contest & Register ↗**](${url})`
+      `🔗 [**Click here to open contest & register →**](${url})`
     ].join('\n'))
     .setFooter({ text: `BigOof Contest Radar · ${timeUntilLabel}`, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
     .setTimestamp();
@@ -274,9 +270,8 @@ function buildDashboardEmbed(
   rows,
   streaks = [],
   emojis = { cf: '🔵', ac: '🔴', toph: '🟣' },
-  { botAvatarUrl = undefined, ui = null } = {}
+  { botAvatarUrl = undefined } = {}
 ) {
-  const { trophy, fire } = resolveUiEmojis(ui);
   const medals = ['🥇', '🥈', '🥉'];
 
   const streakMap = {};
@@ -299,27 +294,18 @@ function buildDashboardEmbed(
     return 'Newbie';
   }
 
-  const totalClubSolves = rows.reduce((sum, r) => sum + (r.cf_solved || 0) + (r.ac_solved || 0) + (r.toph_solved || 0), 0);
-  const authorOpts = { name: 'BigOof · Live Standings' };
+  const authorOpts = { name: 'BigOof' };
   if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
 
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
     .setAuthor(authorOpts)
-    .setTitle('🏆 Server Leaderboard')
-    .setDescription(
-      rows.length > 0
-        ? [
-            `${trophy} **${rows.length}** Linked Coder${rows.length === 1 ? '' : 's'} · **\`${totalClubSolves.toLocaleString()}\`** Combined Solves`,
-            `> Ranked by **Codeforces rating**, solved problems & active daily streaks`
-          ].join('\n')
-        : `${trophy} Ranked by **Codeforces rating**, solved problems & active daily streaks.`
-    );
+    .setTitle('🏆 Server Leaderboard');
 
   if (rows.length === 0) {
     embed.addFields({
       name: 'No Active Members',
-      value: '> *No members have linked their accounts yet.*\n> Run `/link platform:Codeforces handle:your_handle` to join the board!'
+      value: '_No members have linked their accounts yet._\nUse `/link platform:Codeforces handle:your_handle` to appear on the leaderboard!'
     });
   } else {
     const listLines = rows.slice(0, 15).map((row, i) => {
@@ -332,7 +318,7 @@ function buildDashboardEmbed(
         const solves = `\`${(row.cf_solved || 0).toLocaleString()} solved\``;
         const cfStreak = streakMap[row.discord_id]?.cf ?? row.cf_streak ?? 0;
         const streak = getStreakBadge(cfStreak, true);
-        return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${i === 0 ? `${fire} ` : ''}${streak}` : ''}`;
+        return `${medal} **${name}** · ${rating} · ${solves}${streak ? ` · ${streak}` : ''}`;
       }
 
       if (row.ac_linked && (row.ac_rating >= row.toph_rating || !row.toph_linked)) {
@@ -386,7 +372,7 @@ function buildContestListEmbed(
   emojis = { cf: '🔵', ac: '🔴', toph: '🟣' },
   { todayCal = '🕒', dateEmojis = null, todayLabel = null, botAvatarUrl = undefined, ui = null } = {}
 ) {
-  const { radar, live } = resolveUiEmojis(ui);
+  const { live } = resolveUiEmojis(ui);
   const PLATFORM_ORDER = ['Codeforces', 'AtCoder', 'Toph', 'Custom'];
   const PLATFORM_HEADER = {
     Codeforces: `${emojis.cf || '🔵'} Codeforces Rounds`,
@@ -401,14 +387,14 @@ function buildContestListEmbed(
     ? contests.filter(c => PLATFORM_ORDER.includes(c.platform))
     : contests.filter(c => c.platform.toLowerCase().startsWith(platform.toLowerCase()));
 
-  const dateLine = todayLabel
-    ? `${radar} **Today (${todayLabel}):** Live contest schedule & countdowns`
-    : `${radar} Live contest schedule with real-time countdowns`;
+  const dateDisplay = todayLabel || new Date().toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ
+  });
 
-  const statusIcons = [
-    apiStatus.cf !== false ? '🟢 CF' : '🔴 CF',
-    apiStatus.ac !== false ? '🟢 AC' : '🔴 AC',
-    apiStatus.toph !== false ? '🟢 Toph' : '🔴 Toph'
+  const siteStatusLine = [
+    `${emojis.cf || '🔵'} **Codeforces**${apiStatus.cf === false ? ' ⚠️' : ''}`,
+    `${emojis.ac || '🔴'} **AtCoder**${apiStatus.ac === false ? ' ⚠️' : ''}`,
+    `${emojis.toph || '🟣'} **Toph**${apiStatus.toph === false ? ' ⚠️' : ''}`
   ].join(' · ');
 
   const authorOpts = { name: 'BigOof · Autonomous Contest Radar' };
@@ -417,17 +403,16 @@ function buildContestListEmbed(
   const embed = new EmbedBuilder()
     .setColor(0x00B8D4)
     .setAuthor(authorOpts)
-    .setTitle('🏁 Competitive Programming Schedule')
+    .setTitle('🏁 Upcoming Competitive Programming Contests')
     .setDescription([
-      dateLine,
-      `> 🔔 Alerts at **24h** & **1h** · Reminders auto-remove when a contest ends`,
-      `> ${todayCal} **Feeds:** ${statusIcons}`
+      `## ${todayCal} ${dateDisplay}`,
+      siteStatusLine
     ].join('\n'));
 
   if (filtered.length === 0) {
     embed.addFields({
       name: 'No Contests Scheduled',
-      value: '> *No upcoming contests found matching your selected platform filter.*'
+      value: '_No upcoming contests found matching your selected platform filter._'
     });
     embed.setFooter({
       text: 'BigOof Contest Radar · 0 contests listed',
@@ -472,7 +457,7 @@ function buildContestListEmbed(
           ? `${live} **LIVE** · Ends <t:${start + durSec}:R>`
           : (start ? `${rowCal} Starts <t:${start}:R> (<t:${start}:d>)` : `${rowCal} TBD`);
 
-        return `\`${i + 1}.\` [**${c.name}**](${c.url})\n> ⏱️ \`${durStr}\` · ${statusText}`;
+        return `\`${i + 1}.\` **[${c.name}](${c.url})**\n> ⏱️ \`${durStr}\` · ${statusText}`;
       });
 
       const chunks = chunkLines(lines, 1000);
@@ -486,7 +471,7 @@ function buildContestListEmbed(
   }
 
   embed.setFooter({
-    text: `BigOof Contest Radar · ${totalCount} contest${totalCount === 1 ? '' : 's'} tracked`,
+    text: `BigOof Contest Radar · ${totalCount} contest${totalCount === 1 ? '' : 's'} listed`,
     ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
   });
   embed.setTimestamp();
@@ -507,9 +492,8 @@ function buildSubmissionEmbed(
   user,
   problem,
   platform,
-  { avatarUrl = undefined, botAvatarUrl = undefined, ui = null } = {}
+  { avatarUrl = undefined, botAvatarUrl = undefined } = {}
 ) {
-  const { check, bolt } = resolveUiEmojis(ui);
   const isCF = platform === 'cf';
   const isAC = platform === 'ac';
   const platName = isCF ? 'Codeforces' : isAC ? 'AtCoder' : 'Toph';
@@ -524,7 +508,7 @@ function buildSubmissionEmbed(
   }
 
   const tags = (problem.tags && problem.tags.length)
-    ? problem.tags.slice(0, 4).map(t => `\`${t}\``).join(' · ')
+    ? problem.tags.slice(0, 4).map(t => `\`${t}\``).join(' • ')
     : '`General`';
 
   const rawContestName = problem.contestName || (problem.contestId ? `Round #${problem.contestId}` : 'Practice');
@@ -547,32 +531,36 @@ function buildSubmissionEmbed(
     memMb: problem.memoryMb
   });
   const execLine = execParts.length > 0
-    ? `> ${bolt} **Execution:** ${execParts.map(x => `\`${x}\``).join(' · ')} · \`Accepted\`\n`
+    ? `**Execution:** ${execParts.map(x => `\`${x}\``).join(' · ')} · \`Accepted\`\n`
     : '';
 
-  const authorName = isICPC
-    ? `ICPC Accepted · ${platName}`
-    : `Accepted Solution · ${platName}`;
+  const authorTitle = isICPC
+    ? `🏆 Accepted ICPC Solution! · ${platName}`
+    : `Accepted Solution! · ${platName}`;
   const headline = isICPC
-    ? `🥇 ${user.username || 'Competitor'} solved an ICPC problem!`
-    : `🎉 ${user.username || 'Competitor'} solved a problem!`;
+    ? `🥇 ${user.username || 'Competitor'} conquered an ICPC problem!`
+    : `🎉 ${user.username || 'Competitor'} just conquered a problem!`;
+  const intro = isICPC
+    ? `**<@${user.discord_id}>** submitted an **Accepted ICPC** solution! 🏆`
+    : `**<@${user.discord_id}>** submitted an **Accepted** solution!`;
   const thumbUrl = avatarUrl || botAvatarUrl || undefined;
 
   const embed = new EmbedBuilder()
     .setColor(isICPC ? COLORS.Custom : COLORS.Success)
-    .setAuthor({ name: authorName, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
+    .setAuthor({ name: authorTitle, ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {}) })
     .setTitle(headline.slice(0, 256))
     .setDescription(
-      `${check} **<@${user.discord_id}>** conquered [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})\n\n` +
-      `> 🏟️ **Contest:** ${contestLine}\n` +
-      `> 🎯 **Difficulty:** ${diffBadge}\n` +
+      `${intro}\n\n` +
+      `**Problem:** [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})\n` +
+      `**Contest:** ${contestLine}\n` +
+      `**Difficulty:** ${diffBadge}\n` +
       execLine +
-      `> 🏷️ **Topics:** ${tags}`
+      `**Topic Tags:** ${tags}`
     )
     .setFooter({
       text: isICPC
-        ? 'BigOof Live Submission Feed · ICPC Glory!'
-        : 'BigOof Live Submission Feed · Keep the streak alive!',
+        ? 'BigOof Live Submission Feed · ICPC Glory! 🏆'
+        : 'BigOof Live Submission Feed · Keep the streak alive! 🔥',
       ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTimestamp();
@@ -586,18 +574,17 @@ function buildSubmissionEmbed(
 function buildWeeklyWrapupEmbed(
   allSolved,
   allRatingGains,
-  { calEmoji = null, weekLabel = null, botAvatarUrl = undefined, ui = null } = {}
+  { calEmoji = null, weekLabel = null, botAvatarUrl = undefined } = {}
 ) {
-  const { trophy, fire, star } = resolveUiEmojis(ui);
   const topClimber = allRatingGains[0];
   const topGrinder = allSolved[0];
 
   const descLines = [
     calEmoji && weekLabel ? `> ${calEmoji} **Week Ended:** **${weekLabel}**` : null,
-    `${trophy} Celebrating this week's top rating climbers & problem grinders.`
+    "Celebrating our community's hardest grinders and top rating climbers this week!"
   ].filter(Boolean);
 
-  const authorOpts = { name: 'BigOof · Weekly Hall of Fame' };
+  const authorOpts = { name: 'BigOof Weekly Hall of Fame 🏆' };
   if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
 
   const embed = new EmbedBuilder()
@@ -612,8 +599,8 @@ function buildWeeklyWrapupEmbed(
     const endVal = topClimber.end ?? topClimber.cf_end ?? 0;
     const climberPing = topClimber.discord_id ? `<@${topClimber.discord_id}>` : `**${topClimber.username}**`;
     embed.addFields({
-      name: '🚀 Rating Climber MVP',
-      value: `${star} ${climberPing} gained **\`+${gainVal} rating\`** (${startVal} ➔ ${endVal})`,
+      name: '🚀 Rating Climber MVP of the Week',
+      value: `👑 ${climberPing} gained **\`+${gainVal} rating\`** this week!\n*(${startVal} ➔ ${endVal})*`,
       inline: false
     });
   }
@@ -621,8 +608,8 @@ function buildWeeklyWrapupEmbed(
   if (topGrinder && topGrinder.solved_this_week > 0) {
     const grinderPing = topGrinder.discord_id ? `<@${topGrinder.discord_id}>` : `**${topGrinder.username}**`;
     embed.addFields({
-      name: '🔨 Problem Grinder MVP',
-      value: `${fire} ${grinderPing} conquered **\`${topGrinder.solved_this_week}\`** Accepted problems this week!`,
+      name: '🔨 Problem Grinder MVP of the Week',
+      value: `🌟 ${grinderPing} conquered **\`${topGrinder.solved_this_week}\`** Accepted problems this week!`,
       inline: false
     });
   }
@@ -632,13 +619,13 @@ function buildWeeklyWrapupEmbed(
     const lines = topSolvers.map((s, idx) => {
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉';
       const userRef = s.discord_id ? `<@${s.discord_id}>` : `**${s.username || 'Coder'}**`;
-      return `${medal} ${userRef} · \`${s.solved_this_week} solved\``;
+      return `${medal} ${userRef} · \`${s.solved_this_week} problems solved\``;
     });
-    embed.addFields({ name: '🎯 Top Problem Solvers', value: lines.join('\n'), inline: false });
+    embed.addFields({ name: '🎯 Top Problem Solvers This Week', value: lines.join('\n'), inline: false });
   } else if (!(topClimber && (topClimber.gain > 0 || topClimber.rating_gained > 0)) && !(topGrinder && topGrinder.solved_this_week > 0)) {
     embed.addFields({
       name: '🌱 Quiet Week',
-      value: '> *No new rating gains or solved problems recorded this week yet — keep grinding!*',
+      value: '_No new rating gains or solved problems recorded this week yet — keep grinding!_',
       inline: false
     });
   }
@@ -662,10 +649,8 @@ function buildCompareEmbed(opts) {
     solvedSet1Size, solvedSet2Size,
     commonCount, unique1, unique2,
     h2h, streak1, streak2,
-    botAvatarUrl = undefined,
-    ui = null
+    botAvatarUrl = undefined
   } = opts;
-  const { sword, fire } = resolveUiEmojis(ui);
 
   const r1 = cfData1.rating || 0;
   const r2 = cfData2.rating || 0;
@@ -684,47 +669,52 @@ function buildCompareEmbed(opts) {
   const embed = new EmbedBuilder()
     .setColor(embedColor)
     .setAuthor({
-      name: 'BigOof · Head-to-Head Clash',
+      name: 'BigOof · Head-to-Head Competitive Clash ⚔️',
       ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
     .setTitle(`⚔️ ${name1} VS ${name2}`.slice(0, 256))
-    .setDescription(
-      `${sword} **${name1}** (\`${cfHandle1}\`) **vs** **${name2}** (\`${cfHandle2}\`)`
-    )
+    .setDescription(`**${name1}** (\`${cfHandle1}\`)  **VS**  **${name2}** (\`${cfHandle2}\`)`)
     .addFields(
       {
         name: '🏆 Codeforces Rating & Rank',
         value: [
-          `> **${name1}**: \`${r1}\` (${cfData1.rank_title})${crown1}`,
-          `> **${name2}**: \`${r2}\` (${cfData2.rank_title})${crown2}`,
+          `> **${name1}**: **\`${r1}\`** (${cfData1.rank_title})${crown1}`,
+          `> **${name2}**: **\`${r2}\`** (${cfData2.rank_title})${crown2}`,
           `> ${ratingBar} *${r1 !== r2 ? `${r1 > r2 ? name1 : name2} leads by ${Math.abs(r1 - r2)}` : 'Dead even!'}*`
         ].join('\n'),
         inline: false
       },
       {
-        name: '📈 Peak Rating',
-        value: `> **${name1}**: \`${maxR1}\`\n> **${name2}**: \`${maxR2}\``,
+        name: '📈 Peak Rating (All-Time)',
+        value: [
+          `> **${name1}**: **\`${maxR1}\`**`,
+          `> **${name2}**: **\`${maxR2}\`**`
+        ].join('\n'),
         inline: true
       },
       {
-        name: '🔥 Active Streak',
-        value: `> **${name1}**: ${fire} ${getStreakBadge(streak1)}\n> **${name2}**: ${getStreakBadge(streak2)}`,
+        name: '🔥 Active Daily Streak',
+        value: [
+          `> **${name1}**: ${getStreakBadge(streak1)}`,
+          `> **${name2}**: ${getStreakBadge(streak2)}`
+        ].join('\n'),
         inline: true
       },
       {
         name: '🧩 Total Problems Solved',
         value: [
-          `> **${name1}**: \`${solvedSet1Size}\` solves${solveCrown1}`,
-          `> **${name2}**: \`${solvedSet2Size}\` solves${solveCrown2}`,
+          `> **${name1}**: **\`${solvedSet1Size}\`** solves${solveCrown1}`,
+          `> **${name2}**: **\`${solvedSet2Size}\`** solves${solveCrown2}`,
           `> ${solvesBar}`
         ].join('\n'),
         inline: false
       },
       {
-        name: '🤝 Problem Overlap',
+        name: '🤝 Problem Overlap & Uniqueness',
         value: [
-          `> 👥 **Both Solved:** \`${commonCount}\``,
-          `> 🌟 **Unique:** **${name1}** \`${unique1}\` · **${name2}** \`${unique2}\``
+          `> 👥 **Both Solved:** **\`${commonCount}\`** common problems`,
+          `> 🌟 **Unique to ${name1}:** **\`${unique1}\`** problems`,
+          `> 🌟 **Unique to ${name2}:** **\`${unique2}\`** problems`
         ].join('\n'),
         inline: false
       }

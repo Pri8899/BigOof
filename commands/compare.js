@@ -3,7 +3,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getUser, getStreak, getHeadToHeadVersus } = require('../database/db');
 const { getCFUser } = require('../utils/codeforces');
 const { buildCompareEmbed, errorEmbed, resolveTargetMeta } = require('../utils/embeds');
-const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -155,7 +155,6 @@ module.exports = {
     const streak1 = discordId1 ? (getStreak(discordId1, 'cf')?.current_streak || 0) : null;
     const streak2 = discordId2 ? (getStreak(discordId2, 'cf')?.current_streak || 0) : null;
 
-    const ui = await getUiEmojis(interaction.client);
     const embed = buildCompareEmbed({
       name1, name2,
       avatar1, avatar2,
@@ -169,8 +168,7 @@ module.exports = {
       h2h,
       streak1,
       streak2,
-      botAvatarUrl: fallbackIcon,
-      ui
+      botAvatarUrl: fallbackIcon
     });
 
     return interaction.editReply({ embeds: [embed] });

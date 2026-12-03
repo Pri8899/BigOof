@@ -180,19 +180,19 @@ module.exports = {
     const emojis = await getPlatformEmojis(interaction.guild);
     const encodedHandle = encodeURIComponent(dbUser.cf_handle);
 
-    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
     const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const userAvatar = targetUser.displayAvatarURL({ dynamic: true });
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
       .setAuthor({
-        name: 'BigOof · CP RPG Skill Matrix',
+        name: 'Competitive Programming RPG Archetype',
         ...(userAvatar ? { iconURL: userAvatar } : {})
       })
-      .setTitle(`🏅 ${title}`)
       .setDescription([
-        `${star} [\`${dbUser.cf_handle}\`](https://codeforces.com/profile/${encodedHandle}) · **Level ${overallLevelInfo.level}** (\`${overallLevelInfo.currentExp}/${overallLevelInfo.nextLevelExp}\` EXP)`,
-        `> ${drawProgressBar(overallLevelInfo.currentExp, overallLevelInfo.nextLevelExp, 12)}`
+        `> 🏆 **Class Title:** \`${title}\``,
+        `> 👤 **Codeforces:** [\`${dbUser.cf_handle}\`](https://codeforces.com/profile/${encodedHandle})`,
+        `> 📊 **Mastery:** **Level ${overallLevelInfo.level}** (\`${overallLevelInfo.currentExp}/${overallLevelInfo.nextLevelExp}\` EXP)`,
+        `> 📈 **XP Bar:** ${drawProgressBar(overallLevelInfo.currentExp, overallLevelInfo.nextLevelExp, 12)}`
       ].join('\n'))
       .setThumbnail(userAvatar)
       .addFields(

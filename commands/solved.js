@@ -41,7 +41,6 @@ module.exports = {
       const cfRank = cf?.rank_title || 'Unrated';
 
       const emojis = await getPlatformEmojis(interaction.guild);
-      const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
       const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
       const encodedHandle = encodeURIComponent(user.cf_handle);
       const profileUrl = `https://codeforces.com/profile/${encodedHandle}`;
@@ -49,14 +48,15 @@ module.exports = {
       const embed = new EmbedBuilder()
         .setColor(getCFRankColor(cfRating))
         .setAuthor({
-          name: `${displayName} · Solve Breakdown`,
+          name: `${displayName}'s Codeforces Solve Breakdown`,
           ...(avatarUrl ? { iconURL: avatarUrl } : {}),
           url: profileUrl
         })
         .setTitle(`📊 Codeforces Portfolio — ${user.cf_handle}`)
         .setURL(profileUrl)
         .setDescription([
-          `${star} **Handle:** [\`${user.cf_handle}\`](${profileUrl}) · **Rating:** \`${cfRating > 0 ? cfRating : 'Unrated'}\` (*${cfRank}*)`,
+          `> ${emojis.cf} **Handle:** [\`${user.cf_handle}\`](${profileUrl})`,
+          `> 🏅 **Rating:** **${cfRating > 0 ? cfRating : 'Unrated'}** · *${cfRank}*`,
           `> 🧩 **Total Solved:** **\`${cfSolved.toLocaleString()}\`** problems`
         ].join('\n'));
 

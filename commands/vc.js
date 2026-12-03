@@ -75,26 +75,25 @@ function buildVCEmbed(vc, problems, participants = [], ended = false, individual
     color = themes[hash % themes.length];
   }
 
-  const { sword, trophy } = require('../utils/uiEmojis').getCachedUiEmojis();
   const embed = new EmbedBuilder()
     .setColor(ended ? 0xFFD700 : color)
-    .setAuthor({ name: 'BigOof · Virtual Contest Simulation' })
+    .setAuthor({ name: 'Codeforces Virtual Contest Simulation' })
     .setTitle(ended ? '🏆 Virtual Contest — Final Standings' : '⚡ Virtual Contest in Progress')
     .setTimestamp();
 
   if (!ended) {
     embed.setDescription([
-      `${sword} **Clock:** <t:${endsAt}:R> (ends <t:${endsAt}:t>)`,
+      `> ⏱️ **Clock:** <t:${endsAt}:R> (ends <t:${endsAt}:t>)`,
       `> 👥 **Format:** ${isTeam ? `Team Contest (${teamsCount} Squad${teamsCount > 1 ? 's' : ''})` : 'Individual Round'}`,
-      `> 🎯 **Challenges:** \`${problems.length} problems\``,
+      `> 🎯 **Challenges:** **\`${problems.length}\` problems**`,
       '',
       '*Click **Join Contest** below to participate!*'
     ].join('\n'));
   } else {
     embed.setDescription([
-      `${trophy} **Contest Concluded**`,
+      '> 🏁 **Contest Status:** `Concluded`',
       `> 👥 **Format:** ${isTeam ? `Team Contest (${teamsCount} Squad${teamsCount > 1 ? 's' : ''})` : 'Individual Round'}`,
-      '> 🏁 *Final scores & standings calculated below.*'
+      '> 🏆 **Results:** Final scores & standings calculated below!'
     ].join('\n'));
   }
 

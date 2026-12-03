@@ -215,12 +215,9 @@ async function checkAndSendContestReminders(client) {
       if (!is1h && !is24h) continue;
 
       const label = is1h ? 'Starting in ~1 hour!' : 'Starting within 24 hours!';
-      const [calEmoji, ui] = await Promise.all([
-        getCalendarEmoji(client, contest.start_time, TZ),
-        getUiEmojis(client)
-      ]);
+      const calEmoji = await getCalendarEmoji(client, contest.start_time, TZ);
       const botAvatarUrl = getBotAvatarUrl(client);
-      const embed = buildContestEmbed(contest, label, { calEmoji, botAvatarUrl, ui });
+      const embed = buildContestEmbed(contest, label, { calEmoji, botAvatarUrl });
       const alertHeader = is1h
         ? `🚨 **1-Hour Contest Reminder:** **${contest.name}** starts soon!`
         : `${calEmoji} **24-Hour Contest Reminder:** **${contest.name}** starts tomorrow!`;

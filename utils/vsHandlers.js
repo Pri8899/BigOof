@@ -252,21 +252,25 @@ function buildLobbyEmbed(match, participants) {
     : '⚔️ **3x3 Battle Grid** *(1st AC: 100% pts · Later AC: 1/3 pts · 2,500 max pts)*';
   const effectiveCount = isClassic ? match.problems_count : 9;
 
-  const { sword } = require('./uiEmojis').getCachedUiEmojis();
   return new EmbedBuilder()
     .setColor(0x7C4DFF)
-    .setAuthor({ name: 'BigOof · Duel Lobby' })
+    .setAuthor({ name: 'Codeforces Duel Arena' })
     .setTitle(`⚔️ Lockout Match Lobby · ID \`${match.id}\``)
     .setDescription([
-      `${sword} ${modeLabel}`,
-      `> 👑 **Host:** <@${match.creator_id}> · 🏅 **Rating:** \`${match.rating}\` · ${divValue}`,
-      `> ⏱️ **Duration:** **${match.duration_min} mins** · 🔢 **Problems:** **${effectiveCount}**${match.tag ? ` · 🏷️ \`${match.tag}\`` : ''}`,
+      `> 👑 **Host:** <@${match.creator_id}>`,
+      `> 🎮 **Battle Format:** ${modeLabel}`,
+      `> 🏅 **Target Rating:** **${match.rating}**`,
+      `> 🏆 **Division:** ${divValue}`,
+      `> ⏱️ **Time Limit:** **${match.duration_min} mins**`,
+      `> 🔢 **Problems:** **${effectiveCount} challenges**`,
+      match.tag ? `> 🏷️ **Tag:** \`${match.tag}\`` : null,
+      `> 🆔 **Match Key:** \`${match.id}\``,
       '',
       `👥 **Contenders Ready (${participants.length}):**`,
       pList || '> *Waiting for challengers to click Join below...*',
       '',
       '💡 *Host can click **Start Match** once at least 2 contenders have joined!*'
-    ].join('\n'))
+    ].filter(Boolean).join('\n'))
     .setFooter({ text: 'BigOof Lockout Duel · Real-time Codeforces sync' })
     .setTimestamp();
 }

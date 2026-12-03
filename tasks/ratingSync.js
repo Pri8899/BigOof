@@ -21,7 +21,7 @@ const { getTophUser, calculateTophStreak } = require('../utils/toph');
 const { buildDashboardEmbed, STREAK_ROLES, CF_ROLES } = require('../utils/embeds');
 const { computeLeaderboard } = require('../commands/leaderboard');
 const { getTimeZone, getLocalParts } = require('../utils/time');
-const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
+const { getBotAvatarUrl } = require('../utils/uiEmojis');
 
 function ensureInitialWeeklySnapshot(discordId, platform, stats) {
   if (!getWeeklySnapshot(discordId, platform)) {
@@ -188,19 +188,16 @@ async function postRatingChange(client, discordId, username, platform, oldRating
   const diff = newRating - oldRating;
   const isUp = diff > 0;
   const sign = isUp ? `+${diff}` : `${diff}`;
-  const color = isUp ? 0x00E676 : 0xFF5252;
+  const color = isUp ? 0x2ECC71 : 0xE74C3C;
   const trend = isUp ? '📈' : '📉';
 
   const motiveLine = isUp
-    ? '> 🎉 *Great climb — keep the momentum rolling!*'
-    : '> 💪 *Losses build resilience — bounce back next round!*';
+    ? '> 🎉 Amazing performance! Keep it up!'
+    : '> 💪 Losses are lessons. Come back stronger!';
 
   const platName = { cf: 'Codeforces', ac: 'AtCoder', toph: 'Toph' }[platform] ?? platform;
   const contestLabel = formatContestLabel(lastContest);
-  const [ui, botAvatarUrl] = await Promise.all([
-    getUiEmojis(client),
-    Promise.resolve(getBotAvatarUrl(client))
-  ]);
+  const botAvatarUrl = getBotAvatarUrl(client);
 
   for (const guild of client.guilds.cache.values()) {
     const member = guild.members.cache.get(discordId) || await guild.members.fetch(discordId).catch(() => null);
@@ -215,11 +212,11 @@ async function postRatingChange(client, discordId, username, platform, oldRating
 
     const desc = [
       isUp
-        ? `${ui.bolt} **<@${discordId}>** surged in the latest contest!`
-        : `${ui.radar} **<@${discordId}>** completed a rated contest round.`,
+        ? `🎉 **<@${discordId}>** gained rating in the latest contest!`
+        : `📉 **<@${discordId}>** completed a contest round.`,
       '',
-      `> 📊 **Rating:** **\`${oldRating}\` ➔ \`${newRating}\`** (**${sign} pts**)`,
-      `> 🏅 **Tier:** **${rankTitle}**`,
+      `> 📊 **Rating Change:** **\`${oldRating}\` ➔ \`${newRating}\`** (**${sign} pts**)`,
+      `> 🏅 **Rank Tier:** **${rankTitle}**`,
       contestLabel ? `> 🏆 **Contest:** ${contestLabel}` : '',
       '',
       motiveLine
@@ -228,7 +225,7 @@ async function postRatingChange(client, discordId, username, platform, oldRating
     const embed = new EmbedBuilder()
       .setColor(color)
       .setAuthor({
-        name: `${username} · ${platName} Rating Update`,
+        name: `${username} · ${platName} Rating Shift`,
         ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
       })
       .setTitle(`${trend} ${isUp ? 'Rating Surge' : 'Rating Adjustment'}: ${sign} pts`)
@@ -394,7 +391,6 @@ async function updateDashboard(client, specificGuildId = null) {
     const targets = await getGuildTargetChannels(client, 'dashboard_channel_id', 'DASHBOARD_CHANNEL_ID', specificGuildId);
     if (targets.length === 0) return;
 
-    const ui = await getUiEmojis(client);
     const botAvatarUrl = getBotAvatarUrl(client);
 
     for (const { guild_id, channel } of targets) {
@@ -408,7 +404,7 @@ async function updateDashboard(client, specificGuildId = null) {
 
         const rows = computeLeaderboard(serverUsers, ratings, streaks);
         const emojis = await getPlatformEmojis(channel.guild);
-        const embed = buildDashboardEmbed(rows, streaks, emojis, { botAvatarUrl, ui });
+        const embed = buildDashboardEmbed(rows, streaks, emojis, { botAvatarUrl });
 
         await replaceChannelBotMessage(client, channel, {
           matchMessage: (m) =>

@@ -85,15 +85,11 @@ module.exports = {
     const ratings = getAllRatings();
     const streaks = getAllStreaks();
     const rows = computeLeaderboard(serverUsers, ratings, streaks);
-    const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
-    const [emojis, ui] = await Promise.all([
-      getPlatformEmojis(interaction.guild),
-      getUiEmojis(interaction.client)
-    ]);
+    const { getBotAvatarUrl } = require('../utils/uiEmojis');
+    const emojis = await getPlatformEmojis(interaction.guild);
 
     const embed = buildDashboardEmbed(rows, streaks, emojis, {
-      botAvatarUrl: getBotAvatarUrl(interaction.client),
-      ui
+      botAvatarUrl: getBotAvatarUrl(interaction.client)
     });
     return interaction.editReply({ embeds: [embed] });
   },

@@ -15,7 +15,7 @@ const { getCFProblems, getCFStatus, getProblemsetCache, extractSolvedIds } = req
 const { resolveChannelChain, getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts, zonedDateTimeToUnix } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
-const { getUiEmojis, getBotAvatarUrl, formatExecMetrics } = require('../utils/uiEmojis');
+const { getBotAvatarUrl, formatExecMetrics } = require('../utils/uiEmojis');
 
 let isFirstBloodRunning = false;
 
@@ -131,23 +131,21 @@ async function postDailySuggestions(client, targetDate = null) {
     setDailyProblems(todayDateStr, p1?.id || null, p2?.id || null, p3?.id || null, p4?.id || null, p5?.id || null);
   }
 
-  const [dateCalEmoji, ui] = await Promise.all([
-    getCalendarEmoji(client, activeDate, TZ),
-    getUiEmojis(client)
-  ]);
+  const dateCalEmoji = await getCalendarEmoji(client, activeDate, TZ);
   const botAvatarUrl = getBotAvatarUrl(client);
 
   const cfEmbed = new EmbedBuilder()
     .setColor(0x7C4DFF)
     .setAuthor({
-      name: 'BigOof · Daily Coding Quests',
+      name: 'Codeforces Daily Arena',
       ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
     })
-    .setTitle(`🎯 Daily Arena · ${todayDisplay}`)
+    .setTitle(`🎯 Daily Coding Quests — ${todayDisplay}`)
     .setDescription(
-      `${dateCalEmoji} **${todayDisplay}** · 5 tiered Codeforces quests\n` +
-      `> ${ui.bolt} **First Blood:** Fastest server solver on any tier\n` +
-      `> ${ui.trophy} **Daily Sweep:** Conquer all 5 to claim the crown`
+      `> ${dateCalEmoji} **Date:** **${todayDisplay}**\n` +
+      '> 🎯 **Sharpen your algorithms with 5 tiered challenges for today!**\n' +
+      '> 🩸 **First Blood**: Be the very first coder in the server to solve any level!\n' +
+      '> 🏆 **Daily Sweep**: Solve all 5 to claim the daily champion crown!'
     )
     .setFooter({
       text: 'BigOof Daily Arena · Verified automatically every 5m',
@@ -285,13 +283,14 @@ async function checkFirstBloods(client) {
               }
               p.currentBlood = user.discord_id;
 
-              const ui = await getUiEmojis(client);
               const botAvatarUrl = getBotAvatarUrl(client);
               const execParts = formatExecMetrics({
                 timeMs: sub.timeConsumedMillis,
                 memBytes: sub.memoryConsumedBytes
               });
-              const execText = execParts.length > 0 ? execParts.map(x => `\`${x}\``).join(' · ') : '`Accepted`';
+              const execLine = execParts.length > 0
+                ? `**Metrics:** ${execParts.map(x => `\`${x}\``).join(' · ')}\n`
+                : '';
               const probUrl = `https://codeforces.com/problemset/problem/${sub.problem.contestId}/${sub.problem.index}`;
 
               await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
@@ -299,16 +298,16 @@ async function checkFirstBloods(client) {
                 const embed = new EmbedBuilder()
                   .setColor(0xFF1744)
                   .setAuthor({
-                    name: 'BigOof · First Blood Claimed',
+                    name: 'FIRST BLOOD CLAIMED! 🩸',
                     ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
                   })
-                  .setTitle(`⚡ ${p.label} · Solved First by ${user.cf_handle}!`)
+                  .setTitle(`⚡ ${p.label} Solved First by ${user.cf_handle}!`)
                   .setURL(probUrl)
                   .setDescription(
-                    `${ui.fire} **<@${user.discord_id}>** was the **first solver** in the server!\n\n` +
-                    `> 🧩 **Problem:** [**${sub.problem.name}**](${probUrl})\n` +
-                    `> ${ui.bolt} **Metrics:** ${execText}\n` +
-                    `> 🩸 **Verdict:** \`Accepted (AC)\``
+                    `🔥 **<@${user.discord_id}>** was the **absolute first person** in the server to conquer the **${p.label}** daily challenge!\n\n` +
+                    `**Problem:** [**${sub.problem.name}**](${probUrl})\n` +
+                    execLine +
+                    `**Verdict:** \`Accepted (AC)\` 🩸`
                   )
                   .setFooter({
                     text: 'BigOof First Blood Tracker · Speed & Accuracy Honor',
@@ -335,7 +334,6 @@ async function checkFirstBloods(client) {
                 : `**[${defaultLabel}](https://codeforces.com/problemset/problem)**`;
             };
 
-            const ui = await getUiEmojis(client);
             const botAvatarUrl = getBotAvatarUrl(client);
 
             await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
@@ -343,13 +341,13 @@ async function checkFirstBloods(client) {
               const sweepEmbed = new EmbedBuilder()
                 .setColor(0xFFD700)
                 .setAuthor({
-                  name: 'BigOof · Daily Sweep Crown',
+                  name: '🏆 ULTIMATE DAILY SWEEP ACHIEVED! 🏆',
                   ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
                 })
-                .setTitle(`👑 Daily Sweep Complete — ${user.cf_handle}!`)
+                .setTitle(`👑 Grand Slam Solver — ${user.cf_handle}!`)
                 .setDescription(
-                  `${ui.trophy} **Unstoppable Performance!**\n` +
-                  `> ${ui.star} <@${user.discord_id}> conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!`
+                  '> 🌟 **Unstoppable Performance!**\n' +
+                  `> <@${user.discord_id}> has conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!`
                 )
                 .setFooter({
                   text: 'BigOof Hall of Fame · Pure Algorithmic Mastery',
@@ -366,11 +364,11 @@ async function checkFirstBloods(client) {
                 { id: daily.p4_id, name: '⚡ Level 4 (Expert)' },
                 { id: daily.p5_id, name: '👑 Level 5 (Master)' }
               ].forEach(lvl => {
-                if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `${ui.check} ${getProbLink(lvl.id, 'Problem')}`, inline: false });
+                if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `✅ ${getProbLink(lvl.id, 'Problem')}`, inline: false });
               });
 
               return {
-                content: `${ui.fire} **<@${user.discord_id}> just swept today's challenges!**`,
+                content: `**<@${user.discord_id}> just swept the daily challenges!** 🔥`,
                 embeds: [sweepEmbed]
               };
             });

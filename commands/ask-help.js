@@ -33,7 +33,6 @@ module.exports = {
       if (attachment) attachments.push(attachment.url);
     }
 
-    const { star } = require('../utils/uiEmojis').getCachedUiEmojis(interaction.client);
     const botAvatarUrl = require('../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const userAvatar = user.displayAvatarURL({ dynamic: true });
     const quotedProblem = problem.replace(/\r?\n/g, '\n> ').slice(0, 3500);
@@ -44,7 +43,7 @@ module.exports = {
         iconURL: userAvatar
       })
       .setDescription([
-        `${star} **Requested by:** <@${user.id}>`,
+        `> 👤 **Author:** <@${user.id}>`,
         '',
         '**Problem & Context:**',
         `> ${quotedProblem}`,

@@ -78,11 +78,8 @@ module.exports = {
       });
     }
 
-    const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
-    const [emojis, ui] = await Promise.all([
-      getPlatformEmojis(interaction.guild),
-      getUiEmojis(interaction.client)
-    ]);
+    const { getBotAvatarUrl } = require('../utils/uiEmojis');
+    const emojis = await getPlatformEmojis(interaction.guild);
     const botAvatarUrl = getBotAvatarUrl(interaction.client);
     const userAvatar = typeof interaction.user?.displayAvatarURL === 'function'
       ? interaction.user.displayAvatarURL({ size: 256 })
@@ -91,23 +88,23 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setColor(0x7C4DFF)
       .setAuthor({
-        name: 'BigOof · Practice Recommender',
+        name: 'Codeforces Practice Recommender',
         ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
       })
-      .setTitle('🎯 Tailored Codeforces Recommendations')
       .setDescription([
-        `${ui.bolt} **Window:** \`${minR}\` ➔ \`${maxR}\` · **For:** <@${userId}> (${cfRating > 0 ? `Rating **${cfRating}**` : 'Unrated'})`,
-        tag ? `> 🏷️ **Tag:** \`${tag}\`` : null,
-        division ? `> 🏆 **Division:** **${division.toUpperCase().replace('DIV', 'Div. ')}**` : null
+        `> ${emojis.cf} **Rating Window:** **\`${minR}\` ➔ \`${maxR}\`**`,
+        tag ? `> 🏷️ **Tag Filter:** \`${tag}\`` : null,
+        division ? `> 🏆 **Division:** **${division.toUpperCase().replace('DIV', 'Div. ')}**` : null,
+        `> 👤 **Tailored For:** <@${userId}> (${cfRating > 0 ? `Rating **${cfRating}**` : 'Unrated'})`
       ].filter(Boolean).join('\n'));
 
     if (userAvatar) embed.setThumbnail(userAvatar);
 
     problems.forEach((p, i) => {
-      const tagStr = p.tags?.length > 0 ? p.tags.slice(0, 4).map(t => `\`${t}\``).join(' · ') : '`General`';
+      const tagStr = p.tags?.length > 0 ? p.tags.slice(0, 4).map(t => `\`${t}\``).join(' • ') : '`General`';
       embed.addFields({
-        name: `#${i + 1} · ${p.name} · ⭐ ${p.rating}`,
-        value: `> 🔗 [**Solve on Codeforces ↗**](${p.url})\n> 🏷️ ${tagStr}`,
+        name: `\`#${i + 1}\` ${p.name} · ⭐ **${p.rating}**`,
+        value: `> 🔗 [**Solve Challenge on Codeforces ↗️**](${p.url})\n> 🏷️ ${tagStr}`,
         inline: false
       });
     });

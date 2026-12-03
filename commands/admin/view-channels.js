@@ -51,19 +51,19 @@ module.exports = {
       if (backupId) activeCount++;
     }
 
-    const { radar } = require('../../utils/uiEmojis').getCachedUiEmojis(interaction.client);
     const botAvatarUrl = require('../../utils/uiEmojis').getBotAvatarUrl(interaction.client);
     const guildIcon = interaction.guild.iconURL({ dynamic: true }) || undefined;
     const embed = new EmbedBuilder()
       .setColor(0x5865F2)
       .setAuthor({
-        name: 'BigOof · Channel Router',
+        name: 'Server Channel Configuration',
         ...(guildIcon ? { iconURL: guildIcon } : {})
       })
-      .setTitle(`⚙️ Channel Configuration — ${interaction.guild.name}`)
+      .setTitle(`⚙️ Channel Router — ${interaction.guild.name}`)
       .setDescription([
-        `${radar} **Active Feeds:** \`${activeCount}\` of \`${totalCount}\` configured`,
-        '> 💡 **Quick Setup:** Run `/set-channel feature:All Features` to bind all feeds at once.'
+        `> 🏛️ **Server:** **${interaction.guild.name}**`,
+        `> 📡 **Active Feeds:** **\`${activeCount}\`** of **\`${totalCount}\`** configured`,
+        '> 💡 **Quick Setup:** Run `/set-channel feature:All Features` to bind all feeds at once!'
       ].join('\n'))
       .setFooter({
         text: 'BigOof Admin Routing Suite · /set-channel to reconfigure',
