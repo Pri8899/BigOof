@@ -37,7 +37,7 @@ module.exports = {
           embeds: [errorEmbed(
             'No GitHub Account Linked',
             targetDiscordUser.id === userId
-              ? '🐙 You have not linked your GitHub account yet.\nUse `/link platform:🐙 GitHub` to connect your GitHub!'
+              ? '🐙 You have not linked your GitHub account yet.\nUse `/link platform:GitHub` to connect your GitHub!'
               : `🐙 **${targetDiscordUser.username}** has not linked their GitHub account yet.`
           )]
         });

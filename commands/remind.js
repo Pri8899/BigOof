@@ -28,12 +28,12 @@ module.exports = {
             .setDescription('Platform scope to auto-notify')
             .setRequired(true)
             .addChoices(
-              { name: '🌐 All Platforms', value: 'all' },
+              { name: 'All Platforms', value: 'all' },
               { name: 'Codeforces Only', value: 'Codeforces' },
               { name: 'AtCoder Only', value: 'AtCoder' },
               { name: 'Toph Only', value: 'Toph' },
-              { name: '🌟 Custom Contests Only', value: 'Custom' },
-              { name: '🔕 Disable Auto-Alerts', value: 'off' }
+              { name: 'Custom Contests Only', value: 'Custom' },
+              { name: 'Disable Auto-Alerts', value: 'off' }
             )
         )
         .addIntegerOption(opt =>

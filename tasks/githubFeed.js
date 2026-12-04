@@ -367,7 +367,7 @@ async function handleGitHubSyncInteraction(interaction, client = interaction.cli
 
   if (!dbUser || !dbUser.github_handle) {
     return interaction.editReply({
-      embeds: [errorEmbed('Not Linked', '🐙 Please link your GitHub account first using `/link platform:🐙 GitHub`.')]
+      embeds: [errorEmbed('Not Linked', '🐙 Please link your GitHub account first using `/link platform:GitHub`.')]
     });
   }
 

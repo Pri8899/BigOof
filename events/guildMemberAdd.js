@@ -47,7 +47,7 @@ module.exports = {
             '/link platform:Codeforces handle:<your-handle>',
             '/link platform:AtCoder    handle:<your-handle>',
             '/link platform:Toph       handle:<your-handle>',
-            '/link platform:🐙 GitHub  handle:<your-handle>',
+            '/link platform:GitHub     handle:<your-handle>',
             '```'
           ].join('\n'),
           inline: false

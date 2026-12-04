@@ -69,7 +69,7 @@ const CATEGORIES = {
     fields: [
       { name: '`/github profile [user]`', value: 'View a GitHub developer card with repositories and followers.' },
       { name: '`/github sync`', value: 'Instantly scan and post unannounced GitHub activities to your GitHub channel.' },
-      { name: '`/link` & `/unlink`', value: 'Connect or disconnect your GitHub username under `platform:🐙 GitHub`.' }
+      { name: '`/link` & `/unlink`', value: 'Connect or disconnect your GitHub username under `platform:GitHub`.' }
     ]
   },
   admin: {

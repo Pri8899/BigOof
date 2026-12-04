@@ -21,7 +21,7 @@ module.exports = {
         .setDescription('Platform to unlink (default: all)')
         .setRequired(false)
         .addChoices(
-          { name: '🌐 All Platforms (Purge)', value: 'all' },
+          { name: 'All Platforms (Purge)', value: 'all' },
           ...ALL_PLATFORM_CHOICES
         )
     ),

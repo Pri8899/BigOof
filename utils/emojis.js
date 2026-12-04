@@ -7,7 +7,7 @@ const PLATFORM_INFO = {
   cf:     { name: 'Codeforces', choiceName: 'Codeforces', fallbackEmoji: '🔵' },
   ac:     { name: 'AtCoder',    choiceName: 'AtCoder',    fallbackEmoji: '🔴' },
   toph:   { name: 'Toph',       choiceName: 'Toph',       fallbackEmoji: '🟣' },
-  github: { name: 'GitHub',     choiceName: '🐙 GitHub',  fallbackEmoji: '🐙' }
+  github: { name: 'GitHub',     choiceName: 'GitHub',     fallbackEmoji: '🐙' }
 };
 const ALL_PLATFORM_CHOICES = Object.entries(PLATFORM_INFO).map(([value, info]) => ({
   name: info.choiceName,
