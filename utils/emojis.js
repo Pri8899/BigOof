@@ -257,6 +257,7 @@ function getPlatformIconUrl(platform, emojisOrClient = null, client = null) {
 module.exports = {
   getPlatformEmojis,
   getAppPlatformLogos,
+  getCachedAppPlatformLogos,
   getPlatformIconUrl,
   resolvePlatformKey,
   PLATFORM_INFO,

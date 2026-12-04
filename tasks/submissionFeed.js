@@ -207,7 +207,9 @@ async function broadcastSubmission(client, user, sub, platform) {
 
   for (const guild of client.guilds.cache.values()) {
     try {
-      const member = guild.members.cache.get(user.discord_id) || await guild.members.fetch(user.discord_id).catch(() => null);
+      const member = await guild.members.fetch({ user: user.discord_id, force: true }).catch(() => null)
+        || guild.members.cache.get(user.discord_id)
+        || await guild.members.fetch(user.discord_id).catch(() => null);
       if (!member) continue;
 
       if (!getPlatformIconUrl(platform, platformLogos, client)) {
@@ -227,13 +229,15 @@ async function broadcastSubmission(client, user, sub, platform) {
 
       if (targetChannel && !sentChannels.has(targetChannel.id)) {
         sentChannels.add(targetChannel.id);
-        const avatarUrl = typeof member.displayAvatarURL === 'function'
-          ? member.displayAvatarURL({ size: 256 })
+        let avatarUrl = typeof member.displayAvatarURL === 'function'
+          ? member.displayAvatarURL({ forceStatic: false, size: 256 })
           : undefined;
+        if (!avatarUrl && typeof member.user?.displayAvatarURL === 'function') {
+          avatarUrl = member.user.displayAvatarURL({ forceStatic: false, size: 256 });
+        }
         const embed = buildSubmissionEmbed(user, sub, platform, {
           avatarUrl,
           botAvatarUrl,
-          platformIconUrl: getPlatformIconUrl(platform, platformLogos, client),
           platformLogos
         });
         await targetChannel.send({ embeds: [embed] });

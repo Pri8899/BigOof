@@ -5,7 +5,7 @@ const { detectLanguage } = require('./github');
 const { resolveCalendarDateKey } = require('./calendarEmoji');
 const { getTimeZone } = require('./time');
 const { resolveUiEmojis, formatExecMetrics } = require('./uiEmojis');
-const { getPlatformIconUrl } = require('./emojis');
+const { getPlatformIconUrl, getCachedAppPlatformLogos } = require('./emojis');
 
 const STREAK_ROLES = [
   { name: '☄️ 2+ Year Streak',  min: 730, color: 0xFF0055, badge: '☄️' },
@@ -497,7 +497,7 @@ function buildSubmissionEmbed(
   user,
   problem,
   platform,
-  { avatarUrl = undefined, botAvatarUrl = undefined, platformIconUrl = undefined, platformLogos = null } = {}
+  { avatarUrl = undefined, botAvatarUrl = undefined, platformLogos = null } = {}
 ) {
   const isCF = platform === 'cf';
   const isAC = platform === 'ac';
@@ -536,32 +536,34 @@ function buildSubmissionEmbed(
     memMb: problem.memoryMb
   });
   const execLine = execParts.length > 0
-    ? `**Execution:** ${execParts.map(x => `\`${x}\``).join(' · ')} · \`Accepted\`\n`
-    : '';
+    ? `**Execution:** ${execParts.map(x => `\`${x}\``).join(' · ')}`
+    : null;
 
-  const authorTitle = isICPC
-    ? `🏆 Accepted ICPC Solution! · ${platName}`
-    : `Accepted Solution! · ${platName}`;
-  const headline = isICPC
-    ? `🥇 ${user.username || 'Competitor'} conquered an ICPC problem!`
-    : `🎉 ${user.username || 'Competitor'} just conquered a problem!`;
+  const platKey = isCF ? 'cf' : isAC ? 'ac' : 'toph';
+  const fallbackDot = isCF ? '🔵' : isAC ? '🔴' : '🟣';
+  const cachedEmojis = getCachedAppPlatformLogos()?.emojis;
+  const platLogo = platformLogos?.[platKey] || cachedEmojis?.[platKey] || fallbackDot;
+  const centerPad = '\u2800'.repeat(isCF ? 8 : isAC ? 9 : 10);
+  const platHeader = `## ${centerPad}${platLogo} ${platName}`;
+
   const intro = isICPC
-    ? `**<@${user.discord_id}>** submitted an **Accepted ICPC** solution! 🏆`
-    : `**<@${user.discord_id}>** submitted an **Accepted** solution!`;
+    ? `🏆 <@${user.discord_id}> submitted an **Accepted ICPC** solution!`
+    : `🎉 <@${user.discord_id}> submitted an **Accepted** solution!`;
   const thumbUrl = avatarUrl || botAvatarUrl || undefined;
-  const platIconUrl = platformIconUrl || getPlatformIconUrl(platform, platformLogos) || botAvatarUrl;
 
   const embed = new EmbedBuilder()
     .setColor(isICPC ? COLORS.Custom : COLORS.Success)
-    .setAuthor({ name: authorTitle, ...(platIconUrl ? { iconURL: platIconUrl } : {}) })
-    .setTitle(headline.slice(0, 256))
     .setDescription(
-      `${intro}\n\n` +
-      `**Problem:** [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})\n` +
-      `**Contest:** ${contestLine}\n` +
-      `**Difficulty:** ${diffBadge}\n` +
-      execLine +
-      `**Topic Tags:** ${tags}`
+      [
+        platHeader,
+        intro,
+        '',
+        `**Problem:** [**${problem.index ? `${problem.index}. ` : ''}${problem.name}**](${problem.url})`,
+        `**Contest:** ${contestLine}`,
+        `**Difficulty:** ${diffBadge}`,
+        execLine,
+        `**Topic Tags:** ${tags}`
+      ].filter(line => line !== null).join('\n')
     )
     .setFooter({
       text: isICPC
