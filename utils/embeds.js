@@ -543,8 +543,7 @@ function buildSubmissionEmbed(
   const fallbackDot = isCF ? '🔵' : isAC ? '🔴' : '🟣';
   const cachedEmojis = getCachedAppPlatformLogos()?.emojis;
   const platLogo = platformLogos?.[platKey] || cachedEmojis?.[platKey] || fallbackDot;
-  const centerPad = '\u2800'.repeat(isCF ? 8 : isAC ? 9 : 10);
-  const platHeader = `## ${centerPad}${platLogo} ${platName}`;
+  const platHeader = `## ${platLogo} ${platName}`;
 
   const intro = isICPC
     ? `🏆 <@${user.discord_id}> submitted an **Accepted ICPC** solution!`
