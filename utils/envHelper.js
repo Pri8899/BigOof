@@ -126,6 +126,53 @@ async function getGuildTargetChannels(client, configKey, envVarName = null, spec
   return targets;
 }
 
+const recentBotMessagesCache = new Map(); // channelId -> { fetchedAt, limit, messages }
+
+/**
+ * Caches and returns recent messages sent by this bot in a channel to prevent duplicate posts after DB rollbacks.
+ */
+async function fetchRecentBotMessages(channel, client, limit = 30, cacheTtlMs = 20000) {
+  if (!channel?.id || !channel?.messages?.fetch) return [];
+  const botId = client?.user?.id || channel.client?.user?.id;
+  const cached = recentBotMessagesCache.get(channel.id);
+  if (cached && (Date.now() - cached.fetchedAt) < cacheTtlMs && cached.limit >= limit) {
+    return cached.messages;
+  }
+
+  const fetched = await channel.messages.fetch({ limit }).catch(() => null);
+  if (!fetched) return [];
+
+  const list = Array.isArray(fetched) ? fetched : [...fetched.values()];
+  const messages = list.filter(m => !botId || m?.author?.id === botId);
+  recentBotMessagesCache.set(channel.id, { fetchedAt: Date.now(), limit, messages });
+  return messages;
+}
+
+function recordChannelBotPost(channelId, message) {
+  if (!channelId || !message) return;
+  const cached = recentBotMessagesCache.get(channelId);
+  if (cached) {
+    cached.messages = [message, ...cached.messages.filter(m => m?.id !== message.id)].slice(0, Math.max(cached.limit, 40));
+    cached.fetchedAt = Date.now();
+  }
+}
+
+async function hasRecentBotPost(channel, client, matcherFn, { limit = 30, cacheTtlMs = 20000, maxAgeMs = null } = {}) {
+  if (!channel || typeof matcherFn !== 'function') return false;
+  const messages = await fetchRecentBotMessages(channel, client, limit, cacheTtlMs);
+  const now = Date.now();
+  return messages.some(m => {
+    if (maxAgeMs && m?.createdTimestamp && (now - m.createdTimestamp) > maxAgeMs) return false;
+    const rawEmbed = m?.embeds?.[0];
+    const embedData = rawEmbed?.data || (typeof rawEmbed?.toJSON === 'function' ? rawEmbed.toJSON() : rawEmbed) || {};
+    try {
+      return Boolean(matcherFn(m, embedData));
+    } catch {
+      return false;
+    }
+  });
+}
+
 /**
  * Deletes previous matching bot messages in a channel and posts a fresh replacement message.
  */
@@ -135,6 +182,7 @@ async function replaceChannelBotMessage(
   { matchMessage, storedConfigKey = null, guildId = null, payload, fallbackPayload = null, logLabel = 'Bot' }
 ) {
   const deletedIds = new Set();
+  recentBotMessagesCache.delete(channel.id);
 
   try {
     const messages = await channel.messages.fetch({ limit: 50 });
@@ -172,6 +220,7 @@ async function replaceChannelBotMessage(
   if (newMsg && storedConfigKey && guildId) {
     setConfig(storedConfigKey, newMsg.id, guildId);
   }
+  if (newMsg) recordChannelBotPost(channel.id, newMsg);
   return newMsg;
 }
 
@@ -224,6 +273,8 @@ module.exports = {
   getTargetChannel,
   resolveChannelChain,
   getGuildTargetChannels,
+  hasRecentBotPost,
+  recordChannelBotPost,
   replaceChannelBotMessage,
   chunkLines,
   applyBotPresence

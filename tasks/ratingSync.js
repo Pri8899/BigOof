@@ -15,7 +15,7 @@ const {
   setWeeklySnapshot
 } = require('../database/db');
 const { getCFUser, calculateCFStreak } = require('../utils/codeforces');
-const { getTargetChannel, getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
+const { getTargetChannel, getGuildTargetChannels, replaceChannelBotMessage, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getACUser } = require('../utils/atcoder');
 const { getTophUser, calculateTophStreak } = require('../utils/toph');
 const { buildDashboardEmbed, STREAK_ROLES, CF_ROLES } = require('../utils/embeds');
@@ -245,7 +245,20 @@ async function postRatingChange(client, discordId, username, platform, oldRating
 
     if (memberAvatar) embed.setThumbnail(memberAvatar);
 
-    await channel.send({ content: `📣 <@${discordId}>`, embeds: [embed] }).catch(() => {});
+    const alreadyPosted = await hasRecentBotPost(
+      channel,
+      client,
+      (m, e) => Boolean(
+        m.content?.includes(`<@${discordId}>`) &&
+        String(e?.author?.name || '').includes(`${platName} Rating Shift`) &&
+        String(e?.description || '').includes(`\`${oldRating}\` ➔ \`${newRating}\``)
+      ),
+      { limit: 35 }
+    );
+    if (alreadyPosted) continue;
+
+    const sent = await channel.send({ content: `📣 <@${discordId}>`, embeds: [embed] }).catch(() => null);
+    if (sent) recordChannelBotPost(channel.id, sent);
   }
 }
 
@@ -381,6 +394,9 @@ async function syncAllRatings(client) {
     }
 
     console.log(`[RatingSync] Sync complete. Changed: ${ratingChanged}`);
+    if (ratingChanged) {
+      require('./autoBackup').requestBackup(client);
+    }
     return ratingChanged;
   } finally {
     isGlobalSyncing = false;

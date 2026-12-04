@@ -14,6 +14,10 @@ const {
 const { getValidId } = require('../utils/envHelper');
 const { getTimeZone } = require('../utils/time');
 
+let isBackingUp = false;
+let lastBackupAt = 0;
+let pendingBackupTimer = null;
+
 async function getBackupChannel(client) {
   let channelId = getConfig('backup_channel_id', 'global');
   if (channelId) {
@@ -34,6 +38,10 @@ async function getBackupChannel(client) {
  * Creates a clean online SQLite backup copy and uploads it to the backup channel.
  */
 async function runBackup(client, { throwOnError = false } = {}) {
+  if (isBackingUp) {
+    if (throwOnError) throw new Error('A backup upload is already in progress.');
+    return false;
+  }
   if (!fs.existsSync(DB_PATH)) {
     const msg = `Database file not found at ${DB_PATH}`;
     console.warn(`[Backup] ${msg}`);
@@ -41,6 +49,7 @@ async function runBackup(client, { throwOnError = false } = {}) {
     return false;
   }
 
+  isBackingUp = true;
   const now = new Date();
   const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const fileName = `bigoof-backup-${timestamp}.db`;
@@ -63,6 +72,7 @@ async function runBackup(client, { throwOnError = false } = {}) {
       files: [attachment]
     });
 
+    lastBackupAt = Date.now();
     console.log(`[Backup] Uploaded ${fileName} to #${channel.name}.`);
     return true;
   } catch (err) {
@@ -70,6 +80,7 @@ async function runBackup(client, { throwOnError = false } = {}) {
     if (throwOnError) throw err;
     return false;
   } finally {
+    isBackingUp = false;
     if (fs.existsSync(tempCopyPath)) {
       try { fs.unlinkSync(tempCopyPath); } catch (_) {}
     }
@@ -126,6 +137,26 @@ async function autoRestoreIfEmpty(client) {
   }
 }
 
+/**
+ * Schedules a debounced/throttled backup after state-mutating activity to minimize ephemeral-host state loss.
+ */
+function requestBackup(client, { delayMs = 20000, minIntervalMs = 5 * 60 * 1000 } = {}) {
+  if (!client || isBackingUp || pendingBackupTimer) return;
+  try {
+    const hasChannel = Boolean(getConfig('backup_channel_id', 'global') || getValidId(process.env.BACKUP_CHANNEL_ID, null));
+    if (!hasChannel) return;
+  } catch (_) {
+    return;
+  }
+
+  const waitMs = Math.max(delayMs, lastBackupAt ? Math.max(0, minIntervalMs - (Date.now() - lastBackupAt)) : delayMs);
+  pendingBackupTimer = setTimeout(() => {
+    pendingBackupTimer = null;
+    runBackup(client).catch(() => {});
+  }, waitMs);
+  if (typeof pendingBackupTimer.unref === 'function') pendingBackupTimer.unref();
+}
+
 function startAutoBackup(client) {
   const tz = getTimeZone();
 
@@ -141,7 +172,7 @@ function startAutoBackup(client) {
     runBackup(client);
   }, { timezone: tz, noOverlap: true });
 
-  console.log(`[Backup] Auto-backup task started (hourly in ${tz}).`);
+  console.log(`[Backup] Auto-backup task started (hourly + event-throttled in ${tz}).`);
 }
 
-module.exports = { startAutoBackup, runBackup, autoRestoreIfEmpty, getBackupChannel };
+module.exports = { startAutoBackup, runBackup, requestBackup, autoRestoreIfEmpty, getBackupChannel };

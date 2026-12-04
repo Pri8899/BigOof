@@ -15,7 +15,7 @@ const { cfGet, getCFStatus, getCFUser, calculateCFStreak, ensureContestCache } =
 const { axiosGetWithRetry, KENKOOOO_HEADERS, getACUser, getACContestName } = require('../utils/atcoder');
 const { fetchTophSubmissions, getTophUser, calculateTophStreak } = require('../utils/toph');
 const { buildSubmissionEmbed } = require('../utils/embeds');
-const { resolveChannelChain } = require('../utils/envHelper');
+const { resolveChannelChain, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
 const { getPlatformEmojis, getPlatformIconUrl } = require('../utils/emojis');
@@ -201,6 +201,7 @@ async function fetchACSubmissions(user) {
 
 async function broadcastSubmission(client, user, sub, platform) {
   let sentAny = false;
+  let alreadyPostedAny = false;
   const sentChannels = new Set();
   const botAvatarUrl = getBotAvatarUrl(client);
   let platformLogos = await getPlatformEmojis(null, client);
@@ -229,6 +230,23 @@ async function broadcastSubmission(client, user, sub, platform) {
 
       if (targetChannel && !sentChannels.has(targetChannel.id)) {
         sentChannels.add(targetChannel.id);
+        const alreadyInChannel = await hasRecentBotPost(
+          targetChannel,
+          client,
+          (_msg, e) => {
+            const desc = String(e?.description || '');
+            return Boolean(
+              desc.includes(`<@${user.discord_id}>`) &&
+              (e?.url === sub.url || (sub.url && desc.includes(sub.url)))
+            );
+          },
+          { limit: 40 }
+        );
+        if (alreadyInChannel) {
+          alreadyPostedAny = true;
+          continue;
+        }
+
         let avatarUrl = typeof member.displayAvatarURL === 'function'
           ? member.displayAvatarURL({ forceStatic: false, size: 256 })
           : undefined;
@@ -240,7 +258,8 @@ async function broadcastSubmission(client, user, sub, platform) {
           botAvatarUrl,
           platformLogos
         });
-        await targetChannel.send({ embeds: [embed] });
+        const sent = await targetChannel.send({ embeds: [embed] });
+        if (sent) recordChannelBotPost(targetChannel.id, sent);
         sentAny = true;
       }
     } catch (err) {
@@ -248,16 +267,19 @@ async function broadcastSubmission(client, user, sub, platform) {
     }
   }
 
-  return sentAny;
+  return sentAny || alreadyPostedAny;
 }
 
 async function publishSubmissions(client, user, subs, platform) {
+  let sentCount = 0;
   for (const sub of subs) {
-    await broadcastSubmission(client, user, sub, platform);
-    if (sub.dedupKey) {
+    const handled = await broadcastSubmission(client, user, sub, platform);
+    if (handled && sub.dedupKey) {
       db.prepare('INSERT OR IGNORE INTO processed_submissions (id, timestamp) VALUES (?, ?)').run(sub.dedupKey, sub.timestamp);
+      sentCount++;
     }
   }
+  return sentCount;
 }
 
 async function refreshPlatformAfterAC(client, user, platform, isoToday) {
@@ -300,19 +322,27 @@ async function runSubmissionFeed(client) {
   let shouldUpdateDashboard = false;
   const isoToday = getLocalParts(new Date(), getTimeZone()).isoDate;
   const { updateDashboard, updateDiscordStreakRole, getUserBestStreak } = require('./ratingSync');
+  const { requestBackup } = require('./autoBackup');
+  let backupNeeded = false;
 
   for (const user of users) {
     const { newAc: cfNew, highestId } = await fetchCFSubmissions(user);
     const { newAc: acNew, highestTime } = await fetchACSubmissions(user);
     const tophNew = await fetchTophSubmissions(user);
 
-    await publishSubmissions(client, user, cfNew, 'cf');
-    if (highestId !== null) setLastSubmission(user.discord_id, 'cf', highestId);
+    if (await publishSubmissions(client, user, cfNew, 'cf') > 0) backupNeeded = true;
+    if (highestId !== null) {
+      setLastSubmission(user.discord_id, 'cf', highestId);
+      backupNeeded = true;
+    }
 
-    await publishSubmissions(client, user, acNew, 'ac');
-    if (highestTime !== null) setLastSubmission(user.discord_id, 'ac', highestTime);
+    if (await publishSubmissions(client, user, acNew, 'ac') > 0) backupNeeded = true;
+    if (highestTime !== null) {
+      setLastSubmission(user.discord_id, 'ac', highestTime);
+      backupNeeded = true;
+    }
 
-    await publishSubmissions(client, user, tophNew, 'toph');
+    if (await publishSubmissions(client, user, tophNew, 'toph') > 0) backupNeeded = true;
 
     let userUpdated = false;
     if (cfNew.length > 0 && await refreshPlatformAfterAC(client, user, 'cf', isoToday)) userUpdated = true;
@@ -321,6 +351,7 @@ async function runSubmissionFeed(client) {
 
     if (userUpdated) {
       shouldUpdateDashboard = true;
+      backupNeeded = true;
       await updateDiscordStreakRole(client, user.discord_id, getUserBestStreak(user.discord_id)).catch(() => {});
     }
 
@@ -330,6 +361,9 @@ async function runSubmissionFeed(client) {
 
   if (shouldUpdateDashboard) {
     await updateDashboard(client).catch(err => console.error('[SubmissionFeed] Dashboard update failed:', err.message));
+  }
+  if (backupNeeded) {
+    requestBackup(client);
   }
 }
 
@@ -366,4 +400,4 @@ function startSubmissionFeed(client) {
   console.log('[SubmissionFeed] Chained 60s submission poller started.');
 }
 
-module.exports = { startSubmissionFeed, runSubmissionFeed };
+module.exports = { startSubmissionFeed, runSubmissionFeed, publishSubmissions };

@@ -54,6 +54,7 @@ module.exports = {
     }
 
     linkPlatform(userId, platform, handle);
+    require('../tasks/autoBackup').requestBackup(interaction.client);
 
     const syncNote = platform === 'github'
       ? 'Live GitHub stream activated! Any new commits, PRs, and releases from now on will post automatically (use `/github sync` anytime for recent 24h activity).'

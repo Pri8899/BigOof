@@ -14,7 +14,7 @@ const {
   getCommitDetails
 } = require('../utils/github');
 const { buildGitHubActivityEmbed, successEmbed, errorEmbed } = require('../utils/embeds');
-const { getTargetChannel } = require('../utils/envHelper');
+const { getTargetChannel, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone } = require('../utils/time');
 
 let isGlobalPolling = false;
@@ -58,17 +58,26 @@ async function resolveGitHubChannelsForUser(client, discordId) {
   return channels;
 }
 
-async function broadcastToChannels(channels, embed) {
+async function broadcastToChannels(client, channels, embed, matcher = null) {
   let sentCount = 0;
+  let skippedExisting = 0;
   for (const ch of channels) {
     try {
-      await ch.send({ embeds: [embed] });
+      if (matcher) {
+        const alreadyInChannel = await hasRecentBotPost(ch, client, matcher, { limit: 40 });
+        if (alreadyInChannel) {
+          skippedExisting++;
+          continue;
+        }
+      }
+      const sent = await ch.send({ embeds: [embed] });
+      if (sent) recordChannelBotPost(ch.id, sent);
       sentCount++;
     } catch (err) {
       console.error(`[GitHubFeed] Error sending embed in #${ch.name}:`, err.message);
     }
   }
-  return sentCount > 0;
+  return { sent: sentCount > 0, handled: (sentCount + skippedExisting) > 0 };
 }
 
 /**
@@ -212,11 +221,16 @@ async function syncUserGitHub(client, user, { manualSync = false, seedOnly = fal
           botAvatarUrl: getBotAvatarUrl(client),
           ui: await getUiEmojis(client)
         });
-        const sent = await broadcastToChannels(channels, embed);
-        if (sent) {
-          postedCount++;
+        const targetCommitUrl = enrichedDetails?.commitUrl || '';
+        const pushMatcher = (_msg, e) => Boolean(
+          (targetCommitUrl && (e?.url === targetCommitUrl || String(e?.description || '').includes(targetCommitUrl))) ||
+          (e?.title?.includes(repo.full_name) && String(e?.description || '').includes(`[${enrichedDetails.shortSha}]`))
+        );
+        const { sent, handled } = await broadcastToChannels(client, channels, embed, pushMatcher);
+        if (handled) {
+          if (sent) postedCount++;
           markKeysProcessed(newCommits.map(c => c.sha), repo.full_name, user.github_handle);
-          console.log(`[GitHubFeed] Posted ${newCommits.length} commit(s) for ${user.github_handle} (${repo.full_name})`);
+          if (sent) console.log(`[GitHubFeed] Posted ${newCommits.length} commit(s) for ${user.github_handle} (${repo.full_name})`);
         }
         await new Promise(r => setTimeout(r, 600));
       }
@@ -260,11 +274,16 @@ async function syncUserGitHub(client, user, { manualSync = false, seedOnly = fal
           botAvatarUrl: getBotAvatarUrl(client),
           ui: await getUiEmojis(client)
         });
-        const sent = await broadcastToChannels(channels, embed);
-        if (sent) {
-          postedCount++;
+        const embJson = embed.toJSON();
+        const eventMatcher = (_msg, e) => Boolean(
+          e?.title === embJson.title &&
+          e?.description === embJson.description
+        );
+        const { sent, handled } = await broadcastToChannels(client, channels, embed, eventMatcher);
+        if (handled) {
+          if (sent) postedCount++;
           markKeysProcessed(keys, event.repo?.name, user.github_handle);
-          console.log(`[GitHubFeed] Posted ${event.type} for ${user.github_handle} (${event.repo?.name || 'GitHub'})`);
+          if (sent) console.log(`[GitHubFeed] Posted ${event.type} for ${user.github_handle} (${event.repo?.name || 'GitHub'})`);
         }
         await new Promise(r => setTimeout(r, 600));
       }
@@ -314,6 +333,9 @@ async function runGitHubFeed(client, specificDiscordId = null, options = {}) {
       }
     }
 
+    if (totalPosted > 0) {
+      require('./autoBackup').requestBackup(client);
+    }
     return { success: true, count: totalPosted };
   } catch (err) {
     console.error('[GitHubFeed] Global error:', err.message);

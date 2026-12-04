@@ -9,7 +9,7 @@ const {
   setConfig
 } = require('../database/db');
 const { buildWeeklyWrapupEmbed } = require('../utils/embeds');
-const { resolveChannelChain } = require('../utils/envHelper');
+const { resolveChannelChain, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
@@ -106,6 +106,21 @@ async function runWeeklyWrapup(client, updateSnapshots = false) {
 
       if (!channel || sentChannels.has(channel.id)) continue;
 
+      const alreadyPosted = await hasRecentBotPost(
+        channel,
+        client,
+        (_m, e) => Boolean(
+          String(e?.author?.name || '').includes('BigOof Weekly Hall of Fame') &&
+          String(e?.description || '').includes(weekLabel)
+        ),
+        { limit: 25 }
+      );
+      if (alreadyPosted) {
+        sentChannels.add(channel.id);
+        postedCount++;
+        continue;
+      }
+
       const guildMembers = await guild.members.fetch().catch(() => null);
       const guildUsers = guildMembers
         ? users.filter(u => guildMembers.has(u.discord_id))
@@ -116,9 +131,10 @@ async function runWeeklyWrapup(client, updateSnapshots = false) {
       const { allSolved, allRatingGains } = computeStats(guildUsers);
       const embed = buildWeeklyWrapupEmbed(allSolved, allRatingGains, { calEmoji, weekLabel, botAvatarUrl });
 
-      await channel.send({ content: '@everyone', embeds: [embed] }).catch(() =>
+      const sent = await channel.send({ content: '@everyone', embeds: [embed] }).catch(() =>
         channel.send({ embeds: [embed] })
       );
+      if (sent) recordChannelBotPost(channel.id, sent);
 
       sentChannels.add(channel.id);
       postedCount++;

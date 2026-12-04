@@ -32,6 +32,7 @@ module.exports = {
     }
 
     unlinkPlatform(userId, platform);
+    require('../tasks/autoBackup').requestBackup(interaction.client);
 
     if (interaction.guildId) {
       const { updateDashboard } = require('../tasks/ratingSync');

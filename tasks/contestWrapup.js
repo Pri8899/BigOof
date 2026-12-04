@@ -8,7 +8,7 @@ const {
   markContestWrappedUp
 } = require('../database/db');
 const { cfGet, getCFStatus } = require('../utils/codeforces');
-const { chunkLines } = require('../utils/envHelper');
+const { chunkLines, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getBotAvatarUrl } = require('../utils/uiEmojis');
@@ -296,7 +296,11 @@ function buildContestWrapupEmbed(
   return embed;
 }
 
+let isWrapupRunning = false;
+
 async function processContestWrapup(client, forceContestId = null, targetGuild = null) {
+  if (!forceContestId && isWrapupRunning) return;
+  if (!forceContestId) isWrapupRunning = true;
   try {
     console.log('[Contest-Wrapup] Checking finished Codeforces contests...');
     const listRes = await cfGet('/contest.list?gym=false', 15000);
@@ -374,6 +378,20 @@ async function processContestWrapup(client, forceContestId = null, targetGuild =
           continue;
         }
 
+        const alreadyPosted = !forceContestId && await hasRecentBotPost(
+          channel,
+          client,
+          (_m, e) => Boolean(
+            String(e?.title || '').includes(contest.name) &&
+            String(e?.author?.name || '').includes('Contest Wrap-up')
+          ),
+          { limit: 25 }
+        );
+        if (alreadyPosted) {
+          markContestWrappedUp(contest.id, guild.id);
+          continue;
+        }
+
         const [calEmoji, platformLogos] = await Promise.all([
           contest.startTimeSeconds ? getCalendarEmoji(client, contest.startTimeSeconds, getTimeZone()) : Promise.resolve(null),
           getPlatformEmojis(guild, client)
@@ -384,7 +402,8 @@ async function processContestWrapup(client, forceContestId = null, targetGuild =
           cfIconUrl: getPlatformIconUrl('cf', platformLogos, client)
         });
         try {
-          await channel.send({ embeds: [embed] });
+          const sent = await channel.send({ embeds: [embed] });
+          if (sent) recordChannelBotPost(channel.id, sent);
           markContestWrappedUp(contest.id, guild.id);
           console.log(`[Contest-Wrapup] Posted wrap-up for contest ${contest.id} in ${guild.name} -> #${channel.name}`);
         } catch (err) {
@@ -394,6 +413,8 @@ async function processContestWrapup(client, forceContestId = null, targetGuild =
     }
   } catch (err) {
     console.error('[Contest-Wrapup] Unexpected error:', err.message);
+  } finally {
+    if (!forceContestId) isWrapupRunning = false;
   }
 }
 

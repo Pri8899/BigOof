@@ -12,7 +12,7 @@ const {
   getRatings
 } = require('../database/db');
 const { getCFProblems, getCFStatus, getProblemsetCache, extractSolvedIds } = require('../utils/codeforces');
-const { resolveChannelChain, getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
+const { resolveChannelChain, getGuildTargetChannels, replaceChannelBotMessage, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone, getLocalParts, zonedDateTimeToUnix } = require('../utils/time');
 const { getCalendarEmoji } = require('../utils/calendarEmoji');
 const { getBotAvatarUrl, formatExecMetrics } = require('../utils/uiEmojis');
@@ -49,7 +49,7 @@ async function getMergedSolvedSet() {
 /**
  * Generates or re-posts today's 5 progressive daily challenges. Returns true if posted.
  */
-async function postDailySuggestions(client, targetDate = null) {
+async function postDailySuggestions(client, targetDate = null, { skipIfAlreadyPostedToday = false } = {}) {
   const TZ = getTimeZone();
   const activeDate = targetDate || getActiveCycleDate(new Date(), TZ);
   const { dateStr: todayDateStr } = getLocalParts(activeDate, TZ);
@@ -182,6 +182,19 @@ async function postDailySuggestions(client, targetDate = null) {
 
   let postedAny = false;
   for (const { channel } of targets) {
+    if (skipIfAlreadyPostedToday) {
+      const alreadyToday = await hasRecentBotPost(
+        channel,
+        client,
+        (_m, e) => Boolean(e?.title?.includes(`Daily Coding Quests — ${todayDisplay}`)),
+        { limit: 20 }
+      );
+      if (alreadyToday) {
+        postedAny = true;
+        continue;
+      }
+    }
+
     const sent = await replaceChannelBotMessage(client, channel, {
       matchMessage: (m) =>
         m.embeds.length > 0 &&
@@ -202,7 +215,8 @@ async function postDailySuggestions(client, targetDate = null) {
   return postedAny;
 }
 
-async function broadcastToUserGuilds(client, discordId, payloadBuilder) {
+async function broadcastToUserGuilds(client, discordId, payloadBuilder, dedupMatcher = null) {
+  const sentChannels = new Set();
   for (const guild of client.guilds.cache.values()) {
     try {
       const member = guild.members.cache.get(discordId) || await guild.members.fetch(discordId).catch(() => null);
@@ -218,11 +232,16 @@ async function broadcastToUserGuilds(client, discordId, payloadBuilder) {
         guild.id
       );
 
-      if (targetChannel) {
+      if (targetChannel && !sentChannels.has(targetChannel.id)) {
+        sentChannels.add(targetChannel.id);
+        if (dedupMatcher && await hasRecentBotPost(targetChannel, client, dedupMatcher, { limit: 35 })) {
+          continue;
+        }
         const avatarUrl = typeof member.displayAvatarURL === 'function'
-          ? member.displayAvatarURL({ size: 256 })
+          ? member.displayAvatarURL({ forceStatic: false, size: 256 })
           : undefined;
-        await targetChannel.send(payloadBuilder(avatarUrl)).catch(() => {});
+        const sent = await targetChannel.send(payloadBuilder(avatarUrl)).catch(() => null);
+        if (sent) recordChannelBotPost(targetChannel.id, sent);
       }
     } catch (_) {}
   }
@@ -298,30 +317,35 @@ async function checkFirstBloods(client) {
                 : '';
               const probUrl = `https://codeforces.com/problemset/problem/${sub.problem.contestId}/${sub.problem.index}`;
 
-              await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
-                const thumbUrl = avatarUrl || botAvatarUrl || undefined;
-                const embed = new EmbedBuilder()
-                  .setColor(0xFF1744)
-                  .setAuthor({
-                    name: 'FIRST BLOOD CLAIMED! 🩸',
-                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
-                  })
-                  .setTitle(`⚡ ${p.label} Solved First by ${user.cf_handle}!`)
-                  .setURL(probUrl)
-                  .setDescription(
-                    `🔥 **<@${user.discord_id}>** was the **absolute first person** in the server to conquer the **${p.label}** daily challenge!\n\n` +
-                    `**Problem:** [**${sub.problem.name}**](${probUrl})\n` +
-                    execLine +
-                    `**Verdict:** \`Accepted (AC)\` 🩸`
-                  )
-                  .setFooter({
-                    text: 'BigOof First Blood Tracker · Speed & Accuracy Honor',
-                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
-                  })
-                  .setTimestamp();
-                if (thumbUrl) embed.setThumbnail(thumbUrl);
-                return { content: `<@${user.discord_id}>`, embeds: [embed] };
-              });
+              await broadcastToUserGuilds(
+                client,
+                user.discord_id,
+                (avatarUrl) => {
+                  const thumbUrl = avatarUrl || botAvatarUrl || undefined;
+                  const embed = new EmbedBuilder()
+                    .setColor(0xFF1744)
+                    .setAuthor({
+                      name: 'FIRST BLOOD CLAIMED! 🩸',
+                      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                    })
+                    .setTitle(`⚡ ${p.label} Solved First by ${user.cf_handle}!`)
+                    .setURL(probUrl)
+                    .setDescription(
+                      `🔥 **<@${user.discord_id}>** was the **absolute first person** in the server to conquer the **${p.label}** daily challenge!\n\n` +
+                      `**Problem:** [**${sub.problem.name}**](${probUrl})\n` +
+                      execLine +
+                      `**Verdict:** \`Accepted (AC)\` 🩸`
+                    )
+                    .setFooter({
+                      text: 'BigOof First Blood Tracker · Speed & Accuracy Honor',
+                      ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                    })
+                    .setTimestamp();
+                  if (thumbUrl) embed.setThumbnail(thumbUrl);
+                  return { content: `<@${user.discord_id}>`, embeds: [embed] };
+                },
+                (_m, e) => Boolean(e?.url === probUrl && String(e?.title || '').includes('Solved First by'))
+              );
               console.log(`[FirstBlood] Announced ${user.cf_handle} for ${pId}`);
             }
           }
@@ -341,42 +365,51 @@ async function checkFirstBloods(client) {
 
             const botAvatarUrl = getBotAvatarUrl(client);
 
-            await broadcastToUserGuilds(client, user.discord_id, (avatarUrl) => {
-              const thumbUrl = avatarUrl || botAvatarUrl || undefined;
-              const sweepEmbed = new EmbedBuilder()
-                .setColor(0xFFD700)
-                .setAuthor({
-                  name: '🏆 ULTIMATE DAILY SWEEP ACHIEVED! 🏆',
-                  ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
-                })
-                .setTitle(`👑 Grand Slam Solver — ${user.cf_handle}!`)
-                .setDescription(
-                  '> 🌟 **Unstoppable Performance!**\n' +
-                  `> <@${user.discord_id}> has conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!`
-                )
-                .setFooter({
-                  text: 'BigOof Hall of Fame · Pure Algorithmic Mastery',
-                  ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
-                })
-                .setTimestamp();
+            await broadcastToUserGuilds(
+              client,
+              user.discord_id,
+              (avatarUrl) => {
+                const thumbUrl = avatarUrl || botAvatarUrl || undefined;
+                const sweepEmbed = new EmbedBuilder()
+                  .setColor(0xFFD700)
+                  .setAuthor({
+                    name: '🏆 ULTIMATE DAILY SWEEP ACHIEVED! 🏆',
+                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                  })
+                  .setTitle(`👑 Grand Slam Solver — ${user.cf_handle}!`)
+                  .setDescription(
+                    '> 🌟 **Unstoppable Performance!**\n' +
+                    `> <@${user.discord_id}> has conquered **all ${suggestedIds.length} daily challenges** for **${activeDateStr}**!`
+                  )
+                  .setFooter({
+                    text: 'BigOof Hall of Fame · Pure Algorithmic Mastery',
+                    ...(botAvatarUrl ? { iconURL: botAvatarUrl } : {})
+                  })
+                  .setTimestamp();
 
-              if (thumbUrl) sweepEmbed.setThumbnail(thumbUrl);
+                if (thumbUrl) sweepEmbed.setThumbnail(thumbUrl);
 
-              [
-                { id: daily.p1_id, name: '🌱 Level 1 (Novice)' },
-                { id: daily.p2_id, name: '⚔️ Level 2 (Pupil)' },
-                { id: daily.p3_id, name: '🔥 Level 3 (Specialist)' },
-                { id: daily.p4_id, name: '⚡ Level 4 (Expert)' },
-                { id: daily.p5_id, name: '👑 Level 5 (Master)' }
-              ].forEach(lvl => {
-                if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `✅ ${getProbLink(lvl.id, 'Problem')}`, inline: false });
-              });
+                [
+                  { id: daily.p1_id, name: '🌱 Level 1 (Novice)' },
+                  { id: daily.p2_id, name: '⚔️ Level 2 (Pupil)' },
+                  { id: daily.p3_id, name: '🔥 Level 3 (Specialist)' },
+                  { id: daily.p4_id, name: '⚡ Level 4 (Expert)' },
+                  { id: daily.p5_id, name: '👑 Level 5 (Master)' }
+                ].forEach(lvl => {
+                  if (lvl.id) sweepEmbed.addFields({ name: lvl.name, value: `✅ ${getProbLink(lvl.id, 'Problem')}`, inline: false });
+                });
 
-              return {
-                content: `**<@${user.discord_id}> just swept the daily challenges!** 🔥`,
-                embeds: [sweepEmbed]
-              };
-            });
+                return {
+                  content: `**<@${user.discord_id}> just swept the daily challenges!** 🔥`,
+                  embeds: [sweepEmbed]
+                };
+              },
+              (_m, e) => Boolean(
+                String(e?.author?.name || '').includes('DAILY SWEEP') &&
+                String(e?.title || '').includes(user.cf_handle) &&
+                String(e?.description || '').includes(activeDateStr)
+              )
+            );
             console.log(`[Sweep] Announced ${user.cf_handle} for daily sweep of ${activeDateStr}`);
           }
         }
@@ -414,7 +447,7 @@ function startDailyChallenge(client) {
 
       if (hour >= 21 && lastPostDate !== todayDateStr) {
         console.log(`[Daily] Startup catch-up: past 9:00 PM (${TZ}). Posting today's quests...`);
-        const posted = await postDailySuggestions(client);
+        const posted = await postDailySuggestions(client, null, { skipIfAlreadyPostedToday: true });
         if (posted) {
           setConfig('last_suggest_post_date', todayDateStr, 'global');
         }

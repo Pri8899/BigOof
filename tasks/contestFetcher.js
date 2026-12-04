@@ -32,7 +32,7 @@ const { getCFContests } = require('../utils/codeforces');
 const { getACContests } = require('../utils/atcoder');
 const { getTophContests } = require('../utils/toph');
 const { buildContestEmbed, buildContestListEmbed } = require('../utils/embeds');
-const { getGuildTargetChannels, replaceChannelBotMessage } = require('../utils/envHelper');
+const { getGuildTargetChannels, replaceChannelBotMessage, hasRecentBotPost, recordChannelBotPost } = require('../utils/envHelper');
 const { getTimeZone } = require('../utils/time');
 const { getCalendarEmoji, getCalendarEmojisForDates } = require('../utils/calendarEmoji');
 const { getUiEmojis, getBotAvatarUrl } = require('../utils/uiEmojis');
@@ -249,8 +249,8 @@ async function fetchAndStoreContests() {
 /**
  * Sends 24-hour and 1-hour reminder alerts for upcoming contests across configured channels.
  */
-async function checkAndSendContestReminders(client) {
-  if (isCheckingReminders) return;
+async function checkAndSendContestReminders(client, { skipIfRefreshing = false } = {}) {
+  if (isCheckingReminders || (skipIfRefreshing && isRefreshing)) return;
   isCheckingReminders = true;
 
   try {
@@ -288,10 +288,23 @@ async function checkAndSendContestReminders(client) {
       const expiresAt = getContestEndTime(contest);
 
       let delivered = false;
+      const horizonTag = is1h ? '1-Hour Contest Reminder:' : '24-Hour Contest Reminder:';
       const remindRow = buildContestRemindButton(contest.contest_id);
       for (const { guild_id, channel } of targets) {
         try {
+          const alreadyInChannel = await hasRecentBotPost(
+            channel,
+            client,
+            (m, e) => Boolean(m.content?.includes(horizonTag) && e?.url === contest.url),
+            { limit: 40 }
+          );
+          if (alreadyInChannel) {
+            delivered = true;
+            continue;
+          }
+
           const sent = await channel.send({ content: alertHeader, embeds: [embed], components: [remindRow] });
+          if (sent) recordChannelBotPost(channel.id, sent);
           if (sent && expiresAt) {
             addContestReminderMessage(contest.contest_id, guild_id, channel.id, sent.id, expiresAt);
             scheduleReminderCleanup(client, {
@@ -313,6 +326,7 @@ async function checkAndSendContestReminders(client) {
         } else {
           markContestNotified(contest.contest_id, 'notified_24h');
         }
+        require('./autoBackup').requestBackup(client);
         console.log(`[ContestFetcher] Sent ${is1h ? '1h' : '24h'} reminder for ${contest.name}.`);
       }
     }
@@ -620,7 +634,7 @@ function startContestFetcher(client) {
   }, { timezone: TZ, noOverlap: true });
 
   cron.schedule('*/10 * * * *', () => {
-    checkAndSendContestReminders(client).catch(err => console.error('[ContestFetcher Reminder Cron Error]', err));
+    checkAndSendContestReminders(client, { skipIfRefreshing: true }).catch(err => console.error('[ContestFetcher Reminder Cron Error]', err));
   }, { timezone: TZ, noOverlap: true });
 
   cron.schedule('* * * * *', () => {
