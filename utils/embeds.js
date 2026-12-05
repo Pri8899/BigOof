@@ -299,12 +299,8 @@ function buildDashboardEmbed(
     return 'Newbie';
   }
 
-  const authorOpts = { name: 'BigOof' };
-  if (botAvatarUrl) authorOpts.iconURL = botAvatarUrl;
-
   const embed = new EmbedBuilder()
     .setColor(0xFFD700)
-    .setAuthor(authorOpts)
     .setTitle('🏆 Server Leaderboard');
 
   const escapeMd = s => String(s || 'Coder').replace(/([_*~|`\\])/g, '\\$1');
