@@ -36,6 +36,7 @@ const guildCreateLocks = new Map();
 
 function canRemoveStudyItems(interaction) {
   return Boolean(
+    (interaction.guild?.ownerId && interaction.user?.id && interaction.guild.ownerId === interaction.user.id) ||
     interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
     interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
     isBotOwner(interaction)
@@ -175,7 +176,7 @@ function buildStudyFormEmbed(
       isOld
         ? [
             `${bolt} ${calEmoji} **From:** **${displayDateLabel}**`,
-            '> 🔒 **Day Passed:** Add, Edit & Remove are locked — only **✅ Tick Done** is allowed!',
+            '> 🔒 **Day Passed:** Add & Edit are locked — **✅ Tick Done** anytime · 🗑️ **Remove:** Admin only',
             '> 🧹 *Auto-removes as soon as everyone ticks **100%** of remaining items.*'
           ].join('\n')
         : [
@@ -269,7 +270,7 @@ function buildStudyFormComponents(formId, items, { overflowed = false, isOld = f
       .setCustomId(`study-remove_${formId}`)
       .setLabel('🗑️ Remove')
       .setStyle(ButtonStyle.Danger)
-      .setDisabled(isOld || items.length === 0)
+      .setDisabled(items.length === 0)
   );
 
   if (overflowed) {
@@ -693,12 +694,9 @@ async function handleStudyInteraction(interaction, client = interaction.client, 
   }
 
   if (interaction.isButton() && (action === 'study-remove' || action === 'study-remove-page')) {
-    if (isOld) {
-      return interaction.reply({ embeds: [errorEmbed('Old Form Locked', oldFormLockedMsg)], flags: 64 });
-    }
     if (!canRemoveStudyItems(interaction)) {
       return interaction.reply({
-        embeds: [errorEmbed('Admin Only', 'Only server administrators can remove items from the Study To-Do form.\nAnyone can still **Add**, **Edit**, and **Tick Done**!')],
+        embeds: [errorEmbed('Admin Only', 'Only the server owner or administrators can remove items from the Study To-Do form.\nAnyone can still **Add**, **Edit**, and **Tick Done**!')],
         flags: 64
       });
     }
@@ -799,12 +797,9 @@ async function handleStudyInteraction(interaction, client = interaction.client, 
   }
 
   if (interaction.isStringSelectMenu() && action === 'study-remove-select') {
-    if (isOld) {
-      return interaction.reply({ embeds: [errorEmbed('Old Form Locked', oldFormLockedMsg)], flags: 64 });
-    }
     if (!canRemoveStudyItems(interaction)) {
       return interaction.reply({
-        embeds: [errorEmbed('Admin Only', 'Only server administrators can remove items from the Study To-Do form.')],
+        embeds: [errorEmbed('Admin Only', 'Only the server owner or administrators can remove items from the Study To-Do form.')],
         flags: 64
       });
     }
@@ -818,11 +813,11 @@ async function handleStudyInteraction(interaction, client = interaction.client, 
     }
 
     const status = await refreshOrCompleteStudyForm(client, formId, now, { forceEdit: true });
-    if (status.formRemoved) {
+    if (status.completed) {
       return interaction.editReply({
         content: status.newFormId
           ? `🗑️ Removed **${removed}** item(s). Remaining items hit 100% — form cleared & a **brand-new form** was posted!`
-          : `🗑️ Removed **${removed}** item(s). Remaining items hit 100% — form removed!`,
+          : `🗑️ Removed **${removed}** item(s) — checklist is now empty/completed and was cleaned up!`,
         components: []
       });
     }

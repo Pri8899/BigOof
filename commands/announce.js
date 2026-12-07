@@ -19,6 +19,7 @@ const { successEmbed, errorEmbed } = require('../utils/embeds');
 
 function isAnnounceAdmin(interaction) {
   return Boolean(
+    (interaction.guild?.ownerId && interaction.user?.id && interaction.guild.ownerId === interaction.user.id) ||
     interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
     interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
     isBotOwner(interaction)
@@ -92,7 +93,7 @@ function resolveAnyGuildChannel(guild, rawInput) {
 async function openAnnounceModalAndPost(
   triggerInteraction,
   targetChannel,
-  { isAdmin, usefulLinksChannelId, mode = 'card', pingOption = null }
+  { isAdmin, usefulLinksChannelId, mode = 'card', pingOption = null, attachments = [] }
 ) {
   const guild = triggerInteraction.guild;
   const me = guild.members.me;
@@ -267,13 +268,41 @@ async function openAnnounceModalAndPost(
       sendPayload.allowedMentions = { parse: [] };
     }
 
-    await targetChannel.send(sendPayload);
+    const validFiles = attachments.filter(a => a && a.url);
+    let sentFilesCount = 0;
+    if (validFiles.length > 0 && perms.has(PermissionFlagsBits.AttachFiles)) {
+      try {
+        await targetChannel.send({
+          ...sendPayload,
+          files: validFiles.map(a => ({ attachment: a.url, name: a.name }))
+        });
+        sentFilesCount = validFiles.length;
+      } catch (uploadErr) {
+        console.warn('[announce] File upload fallback to links:', uploadErr.message);
+        embed.addFields({
+          name: '📎 Attached Files',
+          value: validFiles.map((a, idx) => `[${a.name || `File ${idx + 1}`}](${a.url})`).join('\n').slice(0, 1024),
+          inline: false
+        });
+        await targetChannel.send(sendPayload);
+      }
+    } else {
+      if (validFiles.length > 0) {
+        embed.addFields({
+          name: '📎 Attached Files',
+          value: validFiles.map((a, idx) => `[${a.name || `File ${idx + 1}`}](${a.url})`).join('\n').slice(0, 1024),
+          inline: false
+        });
+      }
+      await targetChannel.send(sendPayload);
+    }
 
     return submitted.editReply({
       embeds: [successEmbed(
         isUsefulLinks ? 'Resource Posted!' : 'Announcement Sent!',
         `Posted cleanly to ${targetChannel}` +
         (validatedUrl ? ` with button **${buttonLabel}**` : '') +
+        (sentFilesCount > 0 ? ` and **${sentFilesCount}** attached file${sentFilesCount > 1 ? 's' : ''}` : '') +
         (canPingEveryone ? ' (`@everyone` pinged).' : '.')
       )]
     });
@@ -285,31 +314,41 @@ async function openAnnounceModalAndPost(
   }
 }
 
+const announceBuilder = new SlashCommandBuilder()
+  .setName('announce')
+  .setDescription('Post an announcement or useful link (Admins: any channel; Members: 2 set channels)')
+  .addStringOption(opt =>
+    opt.setName('channel')
+      .setDescription('Target channel (Admins: any; Members: Announcements & Useful Links only)')
+      .setRequired(false)
+      .setAutocomplete(true)
+  )
+  .addStringOption(opt =>
+    opt.setName('mode')
+      .setDescription('Choose Formal Card fields or Paste Whole Thing')
+      .setRequired(false)
+      .addChoices(
+        { name: '📝 Formal Card (Title + Content + Optional Button)', value: 'card' },
+        { name: '📋 Paste Whole Thing (Single Box + Optional Button)', value: 'paste' }
+      )
+  )
+  .addBooleanOption(opt =>
+    opt.setName('ping')
+      .setDescription('Ping @everyone? (Admin only — default: On for Announcements, Off for Useful Links)')
+      .setRequired(false)
+  );
+
+for (let i = 1; i <= 3; i++) {
+  announceBuilder.addAttachmentOption(opt =>
+    opt.setName(`file${i}`)
+      .setDescription(`Optional file ${i} (image, PDF, document, etc.)`)
+      .setRequired(false)
+  );
+}
+
 module.exports = {
   guildOnly: true,
-  data: new SlashCommandBuilder()
-    .setName('announce')
-    .setDescription('Post an announcement or useful link (Admins: any channel; Members: 2 set channels)')
-    .addStringOption(opt =>
-      opt.setName('channel')
-        .setDescription('Target channel (Admins: any; Members: Announcements & Useful Links only)')
-        .setRequired(false)
-        .setAutocomplete(true)
-    )
-    .addStringOption(opt =>
-      opt.setName('mode')
-        .setDescription('Choose Formal Card fields or Paste Whole Thing')
-        .setRequired(false)
-        .addChoices(
-          { name: '📝 Formal Card (Title + Content + Optional Button)', value: 'card' },
-          { name: '📋 Paste Whole Thing (Single Box + Optional Button)', value: 'paste' }
-        )
-    )
-    .addBooleanOption(opt =>
-      opt.setName('ping')
-        .setDescription('Ping @everyone? (Admin only — default: On for Announcements, Off for Useful Links)')
-        .setRequired(false)
-    ),
+  data: announceBuilder,
 
   async autocomplete(interaction) {
     const guild = interaction.guild;
@@ -372,6 +411,17 @@ module.exports = {
     const mode = interaction.options.getString('mode') || 'card';
     const pingOption = interaction.options.getBoolean('ping');
 
+    const attachments = [];
+    for (let i = 1; i <= 3; i++) {
+      const att = interaction.options.getAttachment(`file${i}`);
+      if (att) {
+        attachments.push({
+          url: att.url,
+          name: att.name || `attachment_${i}`
+        });
+      }
+    }
+
     const usefulLinksCh = await fetchConfiguredChannel(guild, 'useful_links_channel_id', 'USEFUL_LINKS_CHANNEL_ID');
     const usefulLinksChannelId = usefulLinksCh?.id || null;
 
@@ -411,7 +461,8 @@ module.exports = {
           isAdmin: false,
           usefulLinksChannelId,
           mode,
-          pingOption: false
+          pingOption: false,
+          attachments
         });
       }
 
@@ -420,7 +471,8 @@ module.exports = {
           isAdmin: false,
           usefulLinksChannelId,
           mode,
-          pingOption: false
+          pingOption: false,
+          attachments
         });
       }
 
@@ -462,7 +514,8 @@ module.exports = {
         isAdmin: false,
         usefulLinksChannelId,
         mode,
-        pingOption: false
+        pingOption: false,
+        attachments
       });
     }
 
@@ -484,7 +537,8 @@ module.exports = {
       isAdmin: true,
       usefulLinksChannelId,
       mode,
-      pingOption
+      pingOption,
+      attachments
     });
   }
 };

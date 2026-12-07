@@ -46,7 +46,7 @@ const CATEGORIES = {
       { name: '`/suggest [platform] [tag] [rating] [div] [problems]`', value: 'Smart Codeforces or AtCoder problem recommender tailored to your rating.' },
       { name: '`/whosolved <link>`', value: 'Find everyone in this server who has solved a Codeforces problem.' },
       { name: '`/ask-help <problem> [image1..image5]`', value: 'Request community hints with optional code/screenshot attachments.' },
-      { name: '`/announce [channel] [mode] [ping]`', value: 'Post a clean Formal Card or Paste Whole Thing (plus optional clickable link button) to `#announcements` / `#useful-links` (Admins: any channel).' }
+      { name: '`/announce [channel] [mode] [ping] [file1..file3]`', value: 'Post a clean Formal Card or Paste Whole Thing (with optional link button & image/PDF/file attachments) to `#announcements` / `#useful-links` (Admins: any channel).' }
     ]
   },
   competitions: {
